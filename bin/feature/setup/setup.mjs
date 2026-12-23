@@ -16,7 +16,7 @@ import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
-import { guardDeployState, guardDestLinked, deployGuardFolder, staleGuardFolders } from '../../entity/guard.mjs';
+import { guardDeployState, guardDestLinked, deployGuardFolder, staleGuardFolders, deployRecordFile, recordDeployedGuards } from '../../entity/guard.mjs';
 import { check } from '../bank/check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
@@ -149,8 +149,7 @@ function bankSkeleton() {
   }
 }
 
-function guardsStep() {
-  section('Guards');
+function deployGuards() {
   for (const r of guardDeployState(ROOT)) {
     if (guardDestLinked(r.scope, r.id)) { conflicts++; say('conflict', r.dest); continue; }
     if (r.state === 'same') { say('ok', r.dest); continue; }
@@ -159,11 +158,28 @@ function guardsStep() {
     deployGuardFolder(r.src, r.dest);
     say(verb === 'create' ? 'created' : 'updated', r.dest);
   }
-  for (const f of staleGuardFolders(ROOT)) {
+}
+
+function pruneGuards() {
+  let stale;
+  try { stale = staleGuardFolders(ROOT); } catch (e) {
+    conflicts++;
+    say('conflict', deployRecordFile());
+    console.error(`bank setup: no guard pruned, unreadable deploy record: ${/** @type {Error} */ (e).message}`);
+    return;
+  }
+  for (const f of stale) {
     if (DRY) { say('would remove', f.dir); continue; }
     rmSync(f.dir, { recursive: true, force: true });
     say('removed', f.dir);
   }
+  if (!DRY) recordDeployedGuards(ROOT);
+}
+
+function guardsStep() {
+  section('Guards');
+  deployGuards();
+  pruneGuards();
 }
 
 function configAndCliLinks() {

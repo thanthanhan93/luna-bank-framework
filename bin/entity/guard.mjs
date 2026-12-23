@@ -1,10 +1,11 @@
-// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder deploy (`bank setup`) and of its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
+// Guard entity: the one owner of guards/<scope>/<id>/GUARD.md (declaration read, content-hash version), of the repo-to-bank folder deploy (`bank setup`), its deploy record and its match check (`bank check`) and of the cell map (the routed moment and effect pairs) and the effect names.
 import { join, dirname } from 'node:path';
 import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { dirs } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
+import { readJson, writeJson } from '../infra/util.mjs';
 
 export const GUARD_FILE = 'GUARD.md';
 export const CELLS = { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'], 'subagent-start': ['inject'] };
@@ -87,11 +88,29 @@ export function deployGuardFolder(src, dest) {
 /** Visible real (non-symlink) directories under d, name order; none when d itself is a symlink. @param {string} d @returns {string[]} */
 const visibleRealDirs = d => (existsSync(d) && !isLink(d) ? readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && visible(e.name)).map(e => e.name).sort() : []);
 
-/** Visible bank guard folders in a scope the repo deploys that no repo guard folder owns; symlinked roots, scopes and guard folders are skipped. @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, dir: string }>} */
+/** @param {string} [bank] @returns {string} the file listing each `<scope>/<id>` setup deployed; hidden, so no guard reader sees it */
+export const deployRecordFile = (bank = BANK) => join(guardsDir(bank), '.deployed.json');
+
+/** @param {string} file @returns {string[] | null} null when the file is absent; throws when it is not a JSON list */
+function readGuardList(file) {
+  if (!existsSync(file)) return null;
+  const list = readJson(file);
+  if (!Array.isArray(list)) throw new Error('not a JSON list');
+  return list;
+}
+
+/** Real bank guard folders setup deployed that no repo guard folder owns any more. A bank with no deploy record yet is matched against the repo's `guards/.retired.json`, the guards deployed and dropped before the record existed. Any other bank guard is the user's; symlinked roots, scopes and guard folders are skipped. Throws when the deploy record is unreadable. @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, dir: string }>} */
 export function staleGuardFolders(root, bank = BANK) {
+  const deployed = new Set(readGuardList(deployRecordFile(bank)) ?? readGuardList(join(guardsDir(root), '.retired.json')));
   const owned = new Set([...guardFolders(root)].map(f => `${f.scope}/${f.id}`));
-  const deployedScopes = new Set(visibleRealDirs(guardsDir(root)));
-  return visibleRealDirs(guardsDir(bank)).filter(scope => deployedScopes.has(scope))
+  return visibleRealDirs(guardsDir(bank))
     .flatMap(scope => visibleRealDirs(join(guardsDir(bank), scope)).map(id => ({ scope, id, dir: join(guardsDir(bank), scope, id) })))
-    .filter(f => !owned.has(`${f.scope}/${f.id}`));
+    .filter(f => deployed.has(`${f.scope}/${f.id}`) && !owned.has(`${f.scope}/${f.id}`));
+}
+
+/** Rewrites the deploy record to the repo guards whose bank copy matches; an unchanged record, or a symlinked guards root, is not written. @param {string} root framework repo root @param {string} [bank] */
+export function recordDeployedGuards(root, bank = BANK) {
+  if (isLink(guardsDir(bank))) return;
+  const now = guardDeployState(root, bank).filter(r => r.state === 'same').map(r => `${r.scope}/${r.id}`);
+  if (JSON.stringify(readGuardList(deployRecordFile(bank))) !== JSON.stringify(now)) writeJson(deployRecordFile(bank), now);
 }

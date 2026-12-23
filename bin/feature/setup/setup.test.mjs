@@ -69,7 +69,7 @@ test('setup --dry on a machine with no bank reports would create for every repo 
   const home = tmp(), r = run(claudeEnv(home), 'setup', '--dry');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const guards = join(ROOT_DIR, 'guards');
-  const folders = readdirSync(guards).flatMap(scope => readdirSync(join(guards, scope)).map(id => `would create <bank>/guards/${scope}/${id}`)).sort();
+  const folders = readdirSync(guards).filter(scope => !scope.startsWith('.')).flatMap(scope => readdirSync(join(guards, scope)).map(id => `would create <bank>/guards/${scope}/${id}`)).sort();
   assert.ok(folders.includes('would create <bank>/guards/global/tool-cap-block'));
   assert.deepEqual(r.stdout.split('\n').filter((/** @type {string} */ l) => l.includes('<bank>/guards/')).sort(), folders);
   assert.equal(existsSync(join(home, 'bank')), false);
@@ -579,18 +579,19 @@ test('bank setup waits past BANK_LOCK_WAIT_MS using setup lock wait timeout and 
 
 const dirFiles = /** @returns {string[]} */ (/** @type {string} */ d, rel = '') => readdirSync(join(d, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? dirFiles(d, join(rel, e.name)) : [join(rel, e.name)]).sort();
 
-test('setup deploys every repo guard folder to the bank file for file, drops extra files, prunes a stale repo-scope guard, keeps a non-repo scope guard, is idempotent', () => {
+/** @param {string} d @returns {Record<string, string>} */
+const snapshot = d => Object.fromEntries(dirFiles(d).map(f => [f, readFileSync(join(d, f), 'utf8')]));
+
+test('setup deploys every repo guard folder to the bank file for file, drops extra files, prunes a guard deployed before tracking, keeps user-created guards, is idempotent', () => {
   const home = tmp(); seedPinnedPstack(home);
   const bank = join(home, 'bank');
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
   mkdirSync(join(bank, 'guards/global/host-load-block'), { recursive: true });
   writeFileSync(join(bank, 'guards/global/host-load-block/GUARD.md'), 'stale\n');
   writeFileSync(join(bank, 'guards/global/host-load-block/extra.txt'), 'extra\n');
-  putGuard(bank, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
-  const stale = join(bank, 'guards/global/bank-only');
-  putGuard(bank, 'other-scope', 'bank-kept', { fm: { fact: 'f', parent: 'bug' } });
-  const kept = join(bank, 'guards/other-scope/bank-kept/GUARD.md');
-  const keptText = readFileSync(kept, 'utf8');
+  const stale = putGuard(bank, 'global', 'auto-mode-override', { fm: { fact: 'f', parent: 'bug' } });
+  const kept = [putGuard(bank, 'global', 'user-made', { fm: { fact: 'f', parent: 'bug' } }), putGuard(bank, 'other-scope', 'bank-kept', { fm: { fact: 'f', parent: 'bug' } })];
+  const keptBefore = kept.map(snapshot);
   const env = claudeEnv(home);
   const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
   for (const [scope, id] of [['global', 'host-load-block'], ['global', 'tool-cap-warn']]) {
@@ -598,30 +599,64 @@ test('setup deploys every repo guard folder to the bank file for file, drops ext
     assert.deepEqual(dirFiles(dest), dirFiles(src), `${scope}/${id} file list`);
     for (const f of dirFiles(src)) assert.ok(readFileSync(join(src, f)).equals(readFileSync(join(dest, f))), `${scope}/${id}/${f}`);
   }
-  assert.match(first.stdout, /^removed <bank>\/guards\/global\/bank-only$/m);
+  assert.deepEqual(first.stdout.match(/^removed .*guards\/.*$/gm), ['removed <bank>/guards/global/auto-mode-override']);
   assert.throws(() => lstatSync(stale), { code: 'ENOENT' });
-  assert.equal(readFileSync(kept, 'utf8'), keptText);
+  assert.deepEqual(kept.map(snapshot), keptBefore);
   const probe = join(bank, 'guards/global/tool-cap-warn/GUARD.md'), before = statSync(probe).mtimeMs;
   const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.doesNotMatch(second.stdout, /^(created|updated|removed) .*guards\//m);
   assert.equal(statSync(probe).mtimeMs, before);
+  assert.deepEqual(kept.map(snapshot), keptBefore);
 });
 
-test('setup --dry reports would remove for a stale repo-scope guard and deletes nothing', () => {
+test('setup prunes a guard it recorded as deployed once the repo drops it, and keeps a guard the user creates later under a retired or pruned id', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank'), record = join(bank, 'guards/.deployed.json'), env = claudeEnv(home);
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.ok(existsSync(record), 'setup records what it deployed');
+  const deployed = JSON.parse(readFileSync(record, 'utf8'));
+  assert.ok(deployed.includes('global/tool-cap-warn'));
+  writeFileSync(record, JSON.stringify([...deployed, 'global/dropped']));
+  const dropped = putGuard(bank, 'global', 'dropped', { fm: { fact: 'f', parent: 'bug' } });
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.match(second.stdout, /^removed <bank>\/guards\/global\/dropped$/m);
+  assert.equal(existsSync(dropped), false);
+  assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')), deployed);
+  const mine = ['dropped', 'auto-mode-override'].map(id => putGuard(bank, 'global', id, { fm: { fact: 'f', parent: 'bug' } }));
+  const third = run(env, 'setup'); assert.equal(third.status, 0, third.stdout + third.stderr);
+  assert.doesNotMatch(third.stdout, /^removed .*guards\//m);
+  assert.deepEqual(mine.map(d => existsSync(join(d, 'GUARD.md'))), [true, true]);
+});
+
+test('setup with an unreadable deploy record reports a conflict, exits 1, prunes nothing and leaves the record as it is', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank'), record = join(bank, 'guards/.deployed.json');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  const old = putGuard(bank, 'global', 'auto-mode-override', { fm: { fact: 'f', parent: 'bug' } });
+  const broken = '<<<<<<< HEAD\n["global/dropped"]\n';
+  writeFileSync(record, broken);
+  const r = run(claudeEnv(home), 'setup');
+  assert.match(r.stdout, /^conflict <bank>\/guards\/\.deployed\.json$/m);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^created <bank>\/guards\/global\/tool-cap-warn$/m);
+  assert.doesNotMatch(r.stdout, /^removed .*guards\//m);
+  assert.ok(existsSync(old));
+  assert.equal(readFileSync(record, 'utf8'), broken);
+});
+
+test('setup --dry reports would remove only for a guard setup deployed, deletes nothing and writes no deploy record', () => {
   const home = tmp(); seedPinnedPstack(home);
   const bank = join(home, 'bank');
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
-  putGuard(bank, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
-  const stale = join(bank, 'guards/global/bank-only');
-  const env = claudeEnv(home);
-  const dry = run(env, 'setup', '--dry');
+  putGuard(bank, 'global', 'auto-mode-override', { fm: { fact: 'f', parent: 'bug' } });
+  putGuard(bank, 'global', 'user-made', { fm: { fact: 'f', parent: 'bug' } });
+  const before = snapshot(join(bank, 'guards'));
+  const dry = run(claudeEnv(home), 'setup', '--dry');
   assert.equal(dry.status, 0, dry.stdout + dry.stderr);
-  assert.match(dry.stdout, /^would remove <bank>\/guards\/global\/bank-only$/m);
-  assert.equal(existsSync(stale), true);
+  assert.deepEqual(dry.stdout.match(/^would remove .*guards\/.*$/gm), ['would remove <bank>/guards/global/auto-mode-override']);
+  assert.deepEqual(snapshot(join(bank, 'guards')), before);
 });
-
-/** @param {string} d @returns {Record<string, string>} */
-const snapshot = d => Object.fromEntries(dirFiles(d).map(f => [f, readFileSync(join(d, f), 'utf8')]));
 
 test('setup refuses to deploy through a symlinked bank guard scope: conflict, exit 1, link and target untouched', () => {
   const home = tmp(); seedPinnedPstack(home);
@@ -666,7 +701,7 @@ test('setup treats a symlinked bank guards root as a conflict even when its copi
   const bank = join(home, 'bank'), store = tmp(), target = join(store, 'guards'), root = join(bank, 'guards');
   mkdirSync(join(bank, 'rules/global'), { recursive: true });
   cpSync(join(ROOT_DIR, 'guards'), target, { recursive: true });
-  putGuard(store, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
+  putGuard(store, 'global', 'auto-mode-override', { fm: { fact: 'f', parent: 'bug' } });
   symlinkSync(target, root, 'dir');
   const before = snapshot(target);
   const r = run(claudeEnv(home), 'setup');
