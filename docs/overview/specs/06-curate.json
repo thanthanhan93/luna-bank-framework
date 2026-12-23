@@ -76,7 +76,7 @@
           "label": "lesson extraction"
         }
       ],
-      "label": "Extractor (haiku)",
+      "label": "Extractor",
       "sublabel": "rút bài học (lesson)",
       "tag": "curate-extractor"
     },
@@ -118,7 +118,7 @@
           "label": "writeDraftStep"
         }
       ],
-      "label": "Drafter (sonnet)",
+      "label": "Drafter",
       "sublabel": "rule | skill | skip",
       "tag": "đọc ledger 90 ngày"
     },

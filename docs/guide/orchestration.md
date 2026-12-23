@@ -105,7 +105,7 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     `implementer` viết test và code trên worktree được giao.
     Reviewer độc lập nhận `<base-sha>..<head-sha>` (không dùng tên branch) và trả `VERDICT: APPROVE`, `CHANGES` (sửa trong hướng đã chọn) hoặc `REJECT` (hướng đi không đạt mục tiêu).
-    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-general/ember-1`, agy: `gemini-4-neon` mức `high`).
+    Nếu một unit fail review hai lần, playbook chuyển `implementer` sang dòng `escalation` của `prompts/pstack/models.md` theo CLI của implementer (claude: `opus`, opencode: `jet-general/claude-opus-5-6`, agy: `gemini-4-neon` mức `high`).
 
 === "4. Kiểm tra & báo cáo"
 
@@ -134,18 +134,18 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
 
     | Vai | claude | opencode | agy |
     |---|---|---|---|
-    | Implementer: feature, refactoring | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: bug-fix | sonnet | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Implementer: perf-issue | opus | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Reviewer | opus | `jet-general/glm-5p3` | `gemini-4-neon` |
-    | Lead | `role-lead` | `jet-general/glm-5p3-flash` | `gemini-helium` |
-    | Escalation (fail review 2 lần) | `opus` | `jet-general/ember-1` | `gemini-4-neon` (mức `high`) |
+    | Implementer: feature, refactoring | sonnet | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Implementer: bug-fix | sonnet | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Implementer: perf-issue | opus | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Reviewer | opus | `jet-general/gpt-6.1-terra` | `gemini-4-neon` |
+    | Lead | `role-lead` | `jet-general/deepseek-v4p1-flash-1214` | `gemini-helium` |
+    | Escalation (fail review 2 lần) | `opus` | `jet-general/claude-opus-5-6` | `gemini-4-neon` (mức `high`) |
 
-    Effort mặc định là `medium` (riêng `opencode` dùng `-` — variant mặc định của model, truyền `provider/model` không kèm `#variant`), bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, subagent gọi trong session luôn phải nêu đích danh model (tên hiển thị từ `agy models`) vì bỏ trống `Model` sẽ kế thừa model của lead.
+    Effort mặc định là `medium` (riêng `opencode` là `high`, truyền `provider/model#high`) và chỉ là mức khởi điểm: bot (cho lead) và lead (cho helper) chọn mức khác theo độ phức tạp; trên `agy`, subagent gọi trong session luôn phải nêu đích danh model (tên hiển thị từ `agy models`) vì bỏ trống `Model` sẽ kế thừa model của lead.
     Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (thang: `low`, `medium`, `high`, `xhigh`, `max`).
-    - `opencode`: `--agent opencode --model <provider/model>` (không `--effort`, không `#variant` mặc định; thang qua `#variant`: `low`, `high`, `max`).
+    - `opencode`: `--agent opencode --model <provider/model#high>` (không `--effort`; `#high` là effort mặc định, mức khởi điểm; thang qua `#variant`: `low`, `high`, `max`).
     - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` liệt kê id đầy đủ; thang: `low`, `medium`, `high`, `xhigh`).
 
     **Đổi account `agy` khi hết quota hoặc lỗi đổi account (`prompts/bots/bot.md`):**

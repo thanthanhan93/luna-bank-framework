@@ -159,7 +159,7 @@ flowchart TD
 
 Before `gate()`, `curate-bg` exits silently with code `0` if the bank directory is missing (fix `MEMORY_BANK`), it is inside a `BANK_BG` process, or it is running inside an Orca worker (preventing recursive background spawns).
 
-Then `gate()` checks in order: `off` -> `no-claude` -> `no-key` -> `running` -> `breaker` -> `unreviewed` -> project selection (`cooldown` or `below-threshold`) -> `no-router` -> `locked`.
+Then `gate()` checks in order: `off` -> engine check (`no-agy` with the default backend; `no-claude` then `no-key` when `BANK_CURATE_BACKEND=claude`) -> `running` -> `breaker` -> `unreviewed` -> project selection (`cooldown` or `below-threshold`) -> `no-router` (claude only) -> `locked`.
 The first matching reason decides the outcome.
 
 !!! warning "`curate-bg` is not a read-only check"
@@ -171,9 +171,10 @@ The first matching reason decides the outcome.
     | Reason | Meaning | How to fix |
     |---|---|---|
     | `off` | Background runs are disabled | Run `node bin/bank.mjs curate-bg --on`. |
-    | `no-claude` | No `claude` in `PATH` | Install the CLI or fix `PATH`. |
-    | `no-key` | Missing `NINEROUTER_KEY` or `NINEROUTER_URL` | Set both environment variables. |
-    | `no-router` | `NINEROUTER_URL` cannot be reached | Check the URL and the 9router service. |
+    | `no-agy` | The `agy` CLI (`paths.agy_bin`) is not executable | Install agy or set `BANK_AGY_BIN`. |
+    | `no-claude` | No `claude` in `PATH` (only when `BANK_CURATE_BACKEND=claude`) | Install the CLI or fix `PATH`. |
+    | `no-key` | Missing `NINEROUTER_KEY` or `NINEROUTER_URL` (only when `BANK_CURATE_BACKEND=claude`) | Set both environment variables. |
+    | `no-router` | `NINEROUTER_URL` cannot be reached (only when `BANK_CURATE_BACKEND=claude`) | Check the URL and the 9router service. |
 
     **Resolve an existing run:**
 

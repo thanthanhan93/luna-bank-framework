@@ -19,7 +19,7 @@ The driver feeds the drafter `inputs/decisions-rule.txt` and `inputs/decisions-s
 Auditing past runs: read the run's `apply/apply.json` and `draft/drafts.json`, not `decisions.jsonl` alone.
 
 ## Rules
-- **No single-context fallback.** The driver cannot run (claude CLI missing, `drive` fails): stop and report; never extract or draft the roles in own context.
+- **No single-context fallback.** The driver cannot run (the backend CLI is missing, `drive` fails): stop and report; never extract or draft the roles in own context.
 - **You never edit** `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`. Only the driver, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
 - **No auto-fix.** `bank check` output prints as `warn:` lines at commit: show it as a note, change nothing.
 - **Logs are never deleted.** `bank curate commit` moves resolved source files to `log/archive/`; unresolved sources remain in `log/`.
