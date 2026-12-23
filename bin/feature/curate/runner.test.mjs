@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, roleModel, runnerEnv, parseResult, parseAgyResult, agyStuckWatch, resultText, findOutOfRunWrites, spawnRole } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, roleModel, runnerEnv, parseResult, parseAgyResult, agyStuckWatch, resultText, spawnRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -543,30 +543,6 @@ test('agyStuckWatch and spawnRole(agy): propagates costUnknown, detects repeated
   }
 });
 
-test('findOutOfRunWrites: flags only non-symlink files created/modified in bank outside runDir and .cache', () => {
-  const bank = tmp();
-  const runDir = join(bank, 'runs', 'r1');
-  const cacheDir = join(bank, '.cache', 'curate');
-  mkdirSync(runDir, { recursive: true });
-  mkdirSync(cacheDir, { recursive: true });
-
-  const oldFile = join(bank, 'old.md');
-  writeFileSync(oldFile, 'old');
-  const past = new Date(Date.now() - cfg('curate.out_stale_slack_ms') - 5000);
-  utimesSync(oldFile, past, past);
-
-  const t0 = Date.now();
-  const newOutside = join(bank, 'notes', 'leak.md');
-  mkdirSync(join(bank, 'notes'), { recursive: true });
-  writeFileSync(newOutside, 'leak');
-  writeFileSync(join(runDir, 'out.json'), '{}');
-  writeFileSync(join(cacheDir, 'churn.log'), 'ok');
-  symlinkSync(oldFile, join(bank, 'link.md'));
-
-  const hits = findOutOfRunWrites(bank, runDir, t0);
-  assert.deepEqual(hits, [realpathSync(newOutside)]);
-});
-
 test('spawnRole(agy): a bank write by another process during the role call does not fail the call', async () => {
   const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
   const prev = process.env.BANK_CURATE_BACKEND;
@@ -589,52 +565,6 @@ test('spawnRole(agy): a bank write by another process during the role call does 
       }),
     });
     assert.equal(res.ok, true, res.error);
-  } finally {
-    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
-    else process.env.BANK_CURATE_BACKEND = prev;
-  }
-});
-
-test('spawnRole(agy): fails when agy writes outside runDir; control run writing inside runDir stays ok', async () => {
-  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
-  const prev = process.env.BANK_CURATE_BACKEND;
-  try {
-    process.env.BANK_CURATE_BACKEND = 'agy';
-    const bank = tmp();
-    const runDir = join(bank, '.cache', 'curate', 'r1');
-    mkdirSync(runDir, { recursive: true });
-    const leak = join(bank, 'escaped.md');
-    const fixtureFor = (/** @type {string} */ rd) => fixture.replaceAll('/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/tmp.HKongrUHjL', realpathSync(rd));
-
-    const bad = await callSpawnRole({
-      role: 'extractor',
-      runDir,
-      bank,
-      prompt: 'p',
-      spawnImpl: fakeSpawn(c => {
-        writeFileSync(leak, 'oops');
-        c.stdout.emit('data', fixtureFor(runDir));
-        c.emit('close', 0);
-      }),
-    });
-    assert.equal(bad.ok, false);
-    assert.match(/** @type {string} */ (bad.error), new RegExp(`out-of-run-dir writes: .*${realpathSync(leak).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-
-    const bankOk = tmp();
-    const runDirOk = join(bankOk, '.cache', 'curate', 'r2');
-    mkdirSync(runDirOk, { recursive: true });
-    const ok = await callSpawnRole({
-      role: 'extractor',
-      runDir: runDirOk,
-      bank: bankOk,
-      prompt: 'p',
-      spawnImpl: fakeSpawn(c => {
-        writeFileSync(join(runDirOk, 'extract.json'), '[]');
-        c.stdout.emit('data', fixtureFor(runDirOk));
-        c.emit('close', 0);
-      }),
-    });
-    assert.equal(ok.ok, true);
   } finally {
     if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
     else process.env.BANK_CURATE_BACKEND = prev;
@@ -779,21 +709,4 @@ test('spawnRole(agy): stream escape detection fails immediately on write_file/ed
     if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
     else process.env.BANK_CURATE_BACKEND = prev;
   }
-});
-
-test('findOutOfRunWrites: skips files under <bank>/.git while flagging files outside runDir, .cache, and .git', () => {
-  const bank = tmp();
-  const runDir = join(bank, '.cache', 'curate', 'r1');
-  const gitDir = join(bank, '.git');
-  const notesDir = join(bank, 'notes');
-  mkdirSync(runDir, { recursive: true });
-  mkdirSync(gitDir, { recursive: true });
-  mkdirSync(notesDir, { recursive: true });
-
-  const t0 = Date.now();
-  writeFileSync(join(gitDir, 'foo'), 'git-internal');
-  const leak = join(notesDir, 'leak.md');
-  writeFileSync(leak, 'leak');
-
-  assert.deepEqual(findOutOfRunWrites(bank, runDir, t0), [realpathSync(leak)]);
 });
