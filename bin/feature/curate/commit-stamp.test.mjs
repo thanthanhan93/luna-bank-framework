@@ -113,6 +113,123 @@ test('commit LBF-355: rerun after another session committed the pending changes 
   assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n);
 });
 
+/**
+ * Runs commit while the index is locked: the logs move to archive, no commit is made.
+ * @param {string} b
+ * @param {string} id
+ */
+const commitWhileLocked = (b, id) => {
+  const lock = join(b, '.git', 'index.lock');
+  writeFileSync(lock, '');
+  const r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  rmSync(lock);
+};
+/** @param {string} b */
+const otherSessionCommits = b => { g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'bank: other session'); };
+/**
+ * @param {string} b
+ * @param {string} id
+ */
+const assertRetryRefused = (b, id) => {
+  const r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, new RegExp(`no commit with run: ${id}`));
+  assert.ok(!existsSync(runFiles(join(b, '.cache/curate', id)).committed));
+};
+
+test('commit LBF-355: pending archives deleted and that deletion committed -> retry exits 1, no committed.txt', () => {
+  const STUBS = ['2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md'];
+  for (const lost of [['2026-01-01-0100-a.md'], ['2026-01-01-0100-a.md', '2026-01-01-0200-b.md', '2026-01-01-0300-c.md', ...STUBS]]) {
+    const { b, id } = flow();
+    assert.equal(verify(b, id).status, 0);
+    commitWhileLocked(b, id);
+    for (const f of lost) rmSync(join(b, 'work/p/log/archive', f));
+    otherSessionCommits(b);
+    assertRetryRefused(b, id);
+  }
+});
+
+test('commit LBF-355: an older same-name archive file does not prove the run; its suffixed copy in HEAD does', () => {
+  const { b, id, d, A } = flow((/** @type {string} */ b) => {
+    put(b, 'work/p/log/archive/2026-01-01-0100-a.md', 'older run, same name\n');
+    g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'older archive');
+  });
+  assert.equal(verify(b, id).status, 0);
+  commitWhileLocked(b, id);
+  const copy = join(b, 'work/p/log/archive', A.replace(/\.md$/, '-1.md')), text = readFileSync(copy, 'utf8');
+  rmSync(copy);
+  otherSessionCommits(b);
+  assertRetryRefused(b, id);
+  writeFileSync(copy, text);
+  otherSessionCommits(b);
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(runFiles(d).committed, 'utf8').trim(), g(b, 'rev-parse', '--short', 'HEAD').trim());
+});
+
+test('commit LBF-355: an approved edit reverted before another session commits -> retry exits 1; the edit in HEAD -> exit 0', () => {
+  const T = 'rules/p/ok.md', rule = (/** @type {string} */ s) => `---\nsource: user\ncreated: 2026-01-01\n---\n${s}\n`;
+  const { b, id, d, A } = flow((/** @type {string} */ b) => { put(b, T, rule('old')); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'old rule'); });
+  assert.equal(verify(b, id).status, 0);
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: T, src: A }]));
+  putIn(runFiles(d).apply, JSON.stringify({ applied: [{ target: T, kind: 'rule', status: 'updated' }], declined: [] }));
+  put(b, T, rule('new'));
+  commitWhileLocked(b, id);
+  put(b, T, rule('old'));
+  otherSessionCommits(b);
+  assertRetryRefused(b, id);
+  put(b, T, rule('new'));
+  otherSessionCommits(b);
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\(already committed by another session\)$/m);
+});
+
+test('commit LBF-355: a decline missing from the ledger in HEAD -> retry exits 1, no committed.txt', () => {
+  const { b, id, d, A } = flow();
+  assert.equal(verify(b, id).status, 0);
+  const claims = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/no.md', summary: 's', src: A, claims }]));
+  putIn(runFiles(d).draftFile('rules/p/no.md'), 'body\n');
+  const a = run(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', '{"1":"user declined"}');
+  assert.equal(a.status, 0, a.stderr);
+  commitWhileLocked(b, id);
+  rmSync(join(b, 'curate/decisions.jsonl'));
+  otherSessionCommits(b);
+  assertRetryRefused(b, id);
+});
+
+test('commit LBF-355: an unrelated new log held as a possible secret does not block the retry after another session committed the run', () => {
+  const { b, id, d } = flow();
+  assert.equal(verify(b, id).status, 0);
+  commitWhileLocked(b, id);
+  otherSessionCommits(b);
+  const held = 'work/p/log/2026-01-02-0100-new.md';
+  put(b, held, `token ghp_${'a'.repeat(36)}\n`);
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /held back work\/p\/log\/2026-01-02-0100-new\.md/);
+  assert.match(r.stdout, /\(already committed by another session\)$/m);
+  assert.equal(readFileSync(runFiles(d).committed, 'utf8').trim(), g(b, 'rev-parse', '--short', 'HEAD').trim());
+  assert.equal(g(b, 'ls-files', '--', held), '');
+});
+
+test('commit LBF-355: a run log held back as a possible secret does not block the retry; the rest of the run in HEAD proves it', () => {
+  const { b, id, d, A } = flow((/** @type {string} */ b) => {
+    const f = 'work/p/log/2026-01-01-0100-a.md';
+    put(b, f, `${readFileSync(join(b, f), 'utf8')}token ghp_${'a'.repeat(36)}\n`);
+  });
+  assert.equal(verify(b, id).status, 0);
+  commitWhileLocked(b, id);
+  const held = `work/p/log/archive/${A}`;
+  g(b, 'add', '-A'); g(b, 'reset', '-q', '--', held); g(b, 'commit', '-q', '-m', 'bank: other session');
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(runFiles(d).committed));
+  assert.equal(g(b, 'ls-files', '--', held), '');
+});
+
 test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha', () => {
   const { b, id, d } = flow();
   assert.equal(verify(b, id).status, 0);

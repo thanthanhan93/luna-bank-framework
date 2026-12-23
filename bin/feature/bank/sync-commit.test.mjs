@@ -288,6 +288,19 @@ test('bank sync: stale .git/index.lock with no git process is removed and the di
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+test('bank sync: a sync process running in the bank directory removes the stale index.lock and commits', async t => {
+  const repo = bareSync('cwdlock');
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    const lock = oldIndexLock(repo);
+    const r = await spawnProc(process.execPath, [SCRIPT, 'sync'], { cwd: repo, env: { ...process.env, MEMORY_BANK: repo }, t }).done;
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.err, /^bank sync: removed stale \.git\/index\.lock$/m);
+    assert.equal(existsSync(lock), false);
+    assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/k.md');
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
 test('bank sync: a probe timeout with a git process working in the bank keeps the stale index.lock', async t => {
   const repo = bareSync('probehang');
   let git;

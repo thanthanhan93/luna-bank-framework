@@ -192,6 +192,40 @@ test('driver final: status --why on a closed run shows the dropped lesson and it
   assert.ok(printed.some(l => l.includes('no-lesson') && l.includes('- a lesson')), printed.join('\n'));
 });
 
+/** @template T @param {() => Promise<T>} fn @returns {Promise<{ out: string[], value: T }>} */
+const captureLog = async fn => {
+  /** @type {string[]} */
+  const out = [];
+  const orig = console.log;
+  console.log = (...a) => out.push(a.join(' '));
+  try { return { value: await fn(), out }; } finally { console.log = orig; }
+};
+
+test('driver final: a closing run prints every omitted claim with its reason and text; status --why shows them too', async () => {
+  const { value: r, out } = await captureLog(() => drive({ extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(8, { claim: `lesson of ${l}` })]])) }));
+  assert.equal(r.status.state, 'closed', r.status.error);
+  const want = readJ(r.F.claimsLesson).map((/** @type {{ id: string, log: string }} */ c) => `omitted claim ${c.id} not in any draft: lesson of ${c.log}`);
+  assert.equal(want.length, 3);
+  assert.deepEqual(out.filter(l => l.startsWith('omitted ')), want);
+  const why = await captureLog(() => status(r.id, false, { why: true, cacheDir: curateDir(r.b) }));
+  const at = why.out.indexOf('omitted claims');
+  assert.ok(at > 0, why.out.join('\n'));
+  assert.deepEqual(why.out.slice(at + 1, at + 4), want.map((/** @type {string} */ l) => `  verify: ${l}`));
+});
+
+test('driver final: a claim the drafter covered on its retry is not printed as omitted', async () => {
+  let calls = 0;
+  const { value: r, out } = await captureLog(() => drive({
+    drafter: F => {
+      const rest = readJ(F.claimsLesson).map((/** @type {{ id: string }} */ c) => c.id).filter((/** @type {string} */ id) => id !== lessonA(F));
+      return calls++ ? [{ target: 'rules/p/r.md', claims: rest, decline_hint: 'h', skip: 'covered', reason: 'already exists' }] : [];
+    },
+  }));
+  assert.equal(r.status.state, 'closed', r.status.error);
+  assert.equal(calls, 2);
+  assert.deepEqual(out.filter(l => l.startsWith('omitted ')), [`omitted claim ${lessonA(r.F)} not in any draft: a lesson`]);
+});
+
 test('driver final: a skill draft for a claim-scope project reaches ready', async () => {
   const r = await drive({
     extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(9, { scope: 'other' })]])),

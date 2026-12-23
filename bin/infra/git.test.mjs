@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { mkrepo, g, tmp } from '../testkit.mjs';
-import { repoRoot } from './git.mjs';
+import { spawnProc } from '../testkit/proc.mjs';
+import { repoRoot, gitProcessIn } from './git.mjs';
 
 test('repoRoot: main checkout root from a repo cwd, empty outside', () => {
   const r = mkrepo('rr');
@@ -69,4 +71,28 @@ test('worktrees: bare repo entry and prunable worktree do not break the list', a
   assert.ok(Array.isArray(ws));
   assert.ok(ws.some(x => x.branch === 'main' && x.path === realpathSync(wt)));
   assert.ok(ws.some(x => x.branch === 'gone'));
+});
+
+test('gitProcessIn: a non-git process working in the dir is false, a git process there is true', async t => {
+  const repo = mkrepo('probe');
+  const node = spawnProc(process.execPath, ['-e', 'console.log("up"); process.stdin.resume()'], { cwd: repo, stdio: ['pipe', 'pipe', 'pipe'], t });
+  await node.waitFor(/up/);
+  assert.equal(gitProcessIn(repo), false);
+  const git = spawnProc('git', ['cat-file', '--batch'], { cwd: repo, stdio: ['pipe', 'pipe', 'pipe'], t });
+  git.stdin?.write('no-such-object\n');
+  await git.waitFor(/missing/);
+  assert.equal(gitProcessIn(repo), true);
+});
+
+test('gitProcessIn: an lsof that times out or may not list processes is null, never false', t => {
+  if (process.platform !== 'darwin') { t.skip('lsof probe is macOS only'); return; }
+  const repo = mkrepo('probefail');
+  const code = `import { gitProcessIn } from ${JSON.stringify(new URL('./git.mjs', import.meta.url).href)}; console.log(String(gitProcessIn(${JSON.stringify(repo)})));`;
+  const node = [process.execPath, '--input-type=module', '-e', code];
+  const slow = spawnSync(node[0], node.slice(1), { env: { ...process.env, BANK_GIT_LONG_TIMEOUT_MS: '1' }, encoding: 'utf8' });
+  assert.equal(slow.stdout.trim(), 'null', slow.stderr);
+  const deny = ['-p', '(version 1)(allow default)(deny process-info*)'];
+  if (spawnSync('sandbox-exec', [...deny, '/usr/bin/true']).status !== 0) { t.diagnostic('sandbox-exec unavailable: denied probe not run'); return; }
+  const denied = spawnSync('sandbox-exec', [...deny, ...node], { encoding: 'utf8' });
+  assert.equal(denied.stdout.trim(), 'null', denied.stderr);
 });
