@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -553,18 +554,21 @@ test('spawnRole(agy): a bank write by another process during the role call does 
     mkdirSync(notes, { recursive: true });
     const runDir = join(bank, '.cache', 'curate', 'r1');
     mkdirSync(runDir, { recursive: true });
+    const other = join(notes, 'other-session.md');
     const res = await callSpawnRole({
       role: 'extractor',
       runDir,
       bank,
       prompt: 'p',
       spawnImpl: fakeSpawn(c => {
-        writeFileSync(join(notes, 'other-session.md'), 'concurrent write');
+        const w = spawnSync(process.execPath, ['-e', `require('node:fs').writeFileSync(${JSON.stringify(other)}, 'concurrent write')`], { encoding: 'utf8' });
+        assert.equal(w.status, 0, w.stderr);
         c.stdout.emit('data', fixture.replaceAll('/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/tmp.HKongrUHjL', realpathSync(runDir)));
         c.emit('close', 0);
       }),
     });
     assert.equal(res.ok, true, res.error);
+    assert.equal(readFileSync(other, 'utf8'), 'concurrent write');
   } finally {
     if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
     else process.env.BANK_CURATE_BACKEND = prev;

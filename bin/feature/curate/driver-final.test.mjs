@@ -201,6 +201,30 @@ test('driver final: a skill draft for a claim-scope project reaches ready', asyn
   assert.deepEqual(r.status.counts, { drafts: 1 });
 });
 
+test('driver resume LBF-355: a closing run whose pending changes another session committed closes on resume', async () => {
+  const b = mkbank();
+  put(b, `work/p/log/${A}`, LOG('sess-a1'));
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const lock = join(b, '.git', 'index.lock');
+  /** @type {DriveRoles} */
+  const roles = {
+    extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(8, l === A ? { label: 'lesson' } : {})]])),
+    drafter: F => [{ target: 'rules/p/r.md', claims: [lessonA(F)], skip: 'covered', reason: 'already exists' }],
+  };
+  const first = await drive(roles, { bank: () => b, pre: () => writeFileSync(lock, '') });
+  assert.deepEqual([first.code, first.status.state, first.status.step], [1, 'failed', 'commit']);
+  rmSync(lock, { force: true });
+  g(b, 'add', '-A');
+  g(b, 'commit', '-q', '-m', 'bank: other session');
+  const r = await drive(roles, { bank: () => b, resume: first.id });
+  assert.equal(r.code, 0, JSON.stringify(r.status));
+  assert.equal(r.status.state, 'closed', r.status.error);
+  assert.equal(r.roleCalls, 0);
+  assert.deepEqual(r.cli, ['apply', 'commit']);
+  assert.ok(existsSync(r.F.committed), 'committed.txt written');
+  assert.equal(readFileSync(r.F.committed, 'utf8').trim(), g(b, 'rev-parse', '--short', 'HEAD').trim());
+});
+
 test('driver resume LBF-355: a closing run that failed only at commit finishes after the lock is gone, with no role or step calls', async () => {
   const b = mkbank();
   put(b, `work/p/log/${A}`, LOG('sess-a1'));

@@ -93,6 +93,26 @@ test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); co
   assert.equal(commitC(b, id).status, 1);
 });
 
+test('commit LBF-355: rerun after another session committed the pending changes stamps that HEAD sha, no second commit', () => {
+  const { b, id, d, A } = flow();
+  assert.equal(verify(b, id).status, 0);
+  const lock = join(b, '.git', 'index.lock');
+  writeFileSync(lock, '');
+  const r1 = commitC(b, id);
+  assert.equal(r1.status, 1, r1.stdout + r1.stderr);
+  assert.ok(existsSync(join(b, 'work/p/log/archive', A)), 'archive moved before sync made no commit');
+  rmSync(lock);
+  g(b, 'add', '-A');
+  g(b, 'commit', '-q', '-m', 'bank: other session');
+  const otherHead = g(b, 'rev-parse', 'HEAD').trim();
+  const n = +g(b, 'rev-list', '--count', 'HEAD');
+  const r2 = commitC(b, id);
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.equal(readFileSync(runFiles(d).committed, 'utf8').trim(), g(b, 'rev-parse', '--short', 'HEAD').trim());
+  assert.equal(g(b, 'rev-parse', 'HEAD').trim(), otherHead);
+  assert.equal(+g(b, 'rev-list', '--count', 'HEAD'), n);
+});
+
 test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha', () => {
   const { b, id, d } = flow();
   assert.equal(verify(b, id).status, 0);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, chmodSync, utimesSync, existsSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, chmodSync, utimesSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -266,11 +266,19 @@ const liveGit = async (repo, t) => {
   return p;
 };
 
-test('bank sync: stale .git/index.lock with no git process is removed and the dirty file committed', () => {
+test('bank sync: stale .git/index.lock with no git process is removed and the dirty file committed', async t => {
   const repo = bareSync('stalelock');
   try {
     put(repo, 'knowledge/k.md', '# K\n');
-    const lock = oldIndexLock(repo);
+    const lock = join(repo, '.git/index.lock');
+    const git = spawnProc('git', ['update-index', '--index-info'], { cwd: repo, stdio: ['pipe', 'pipe', 'pipe'], t });
+    assert.ok(await waitUntil(() => existsSync(lock), { timeoutMs: 10000 }), 'git created the zero-byte index.lock');
+    git.kill('SIGKILL');
+    assert.equal((await git.done).signal, 'SIGKILL');
+    assert.equal(existsSync(lock), true, 'lock left by the killed git');
+    assert.equal(statSync(lock).size, 0);
+    const old = Date.now() / 1000 - 3600;
+    utimesSync(lock, old, old);
     const r = run(repo, repo, 'sync');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /^bank sync: removed stale \.git\/index\.lock$/m);
@@ -278,6 +286,30 @@ test('bank sync: stale .git/index.lock with no git process is removed and the di
     assert.equal(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'knowledge/').trim(), 'knowledge/k.md');
     assert.equal(g(repo, 'status', '--porcelain').trim(), '');
   } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test('bank sync: a probe timeout with a git process working in the bank keeps the stale index.lock', async t => {
+  const repo = bareSync('probehang');
+  let git;
+  try {
+    put(repo, 'knowledge/k.md', '# K\n');
+    git = await liveGit(repo, t);
+    const lock = oldIndexLock(repo);
+    const r = spawnSync(process.execPath, [SCRIPT, 'sync'], {
+      cwd: repo,
+      env: { ...process.env, MEMORY_BANK: repo, BANK_GIT_LONG_TIMEOUT_MS: '100' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(lock), true, 'stale lock kept when the probe timed out');
+    assert.doesNotMatch(r.stderr, /removed stale/);
+    assert.match(r.stderr, /^bank sync: commit failed: /m);
+  } finally {
+    git?.kill();
+    await git?.done;
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test('bank sync: stale index.lock is kept while a git process works in the bank', async t => {
