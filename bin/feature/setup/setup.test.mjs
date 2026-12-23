@@ -65,6 +65,16 @@ test('--dry creates nothing', () => {
   assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false); assert.equal(existsSync(join(home, '.agents')), false);
 });
 
+test('setup --dry on a machine with no bank reports would create for every repo guard folder, exits 0 and creates no bank', () => {
+  const home = tmp(), r = run(claudeEnv(home), 'setup', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const guards = join(ROOT_DIR, 'guards');
+  const folders = readdirSync(guards).flatMap(scope => readdirSync(join(guards, scope)).map(id => `would create <bank>/guards/${scope}/${id}`)).sort();
+  assert.ok(folders.includes('would create <bank>/guards/global/tool-cap-block'));
+  assert.deepEqual(r.stdout.split('\n').filter((/** @type {string} */ l) => l.includes('<bank>/guards/')).sort(), folders);
+  assert.equal(existsSync(join(home, 'bank')), false);
+});
+
 test('no claude: commands printed', () => {
   const home = tmp(); seedPinnedPstack(home);
   const r = run(mk(home, {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
@@ -666,3 +676,27 @@ test('setup treats a symlinked bank guards root as a conflict even when its copi
   assert.equal(readlinkSync(root), target);
   assert.deepEqual(snapshot(target), before);
 });
+
+for (const { linked, link, guard, siblings } of [
+  { linked: 'guard folder', link: 'guards/global/host-load-block', guard: '', siblings: 'created' },
+  { linked: 'scope', link: 'guards/global', guard: 'host-load-block', siblings: 'conflict' },
+]) {
+  test(`setup reports a conflict, not a crash, when a symlinked bank ${linked} holds a dangling GUARD.md; sibling guards are ${siblings}`, () => {
+    const home = tmp(); seedPinnedPstack(home);
+    const bank = join(home, 'bank'), target = tmp(), path = join(bank, link), dangling = join(target, guard, 'GUARD.md');
+    mkdirSync(join(bank, 'rules/global'), { recursive: true });
+    mkdirSync(dirname(path), { recursive: true });
+    cpSync(join(ROOT_DIR, 'guards/global/host-load-block'), join(target, guard), { recursive: true });
+    rmSync(dangling);
+    symlinkSync(join(target, 'gone.md'), dangling);
+    symlinkSync(target, path, 'dir');
+    const before = dirFiles(target);
+    const r = run(claudeEnv(home), 'setup');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /^conflict <bank>\/guards\/global\/host-load-block$/m);
+    assert.match(r.stdout, new RegExp(`^${siblings} <bank>/guards/global/tool-cap-warn$`, 'm'));
+    assert.equal(readlinkSync(path), target);
+    assert.equal(readlinkSync(dangling), join(target, 'gone.md'));
+    assert.deepEqual(dirFiles(target), before);
+  });
+}

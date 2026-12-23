@@ -23,6 +23,9 @@ Argument keys map to snake case, with `CommandLine` to `command`, `Path` to `fil
 A PreToolUse hook that prints any JSON without an `allow` or `ask` decision denies the call: probed 2026-11-25, `{}` and `{"decision":""}` both blocked `run_command`.
 The adapter therefore prints nothing when no guard denies.
 
+Hook payloads carry no parent marker, so on `PreToolUse`, `PostToolUse` and `PreInvocation` the adapter looks the conversation up in `conversation_summaries.db` (`BANK_AGY_DIR`, default `~/.gemini/antigravity-cli`).
+When the row names a parent, guards receive `agent_id` (the child conversation id) and `agent_type` (its `agent_name`, such as `self` or `research`); a main session sends neither.
+
 ## Gaps
 
 - **In-session subagents:** `invoke_subagent` children fire their own `SessionStart` and `Stop` with no parent marker; the adapter detects them when `lastUserInput` is empty and the transcript has no `USER_INPUT` record, injects `context subagent --cli agy` at `SessionStart` (skipping pid recording and background side effects), and runs `ledger-hook` only at `Stop` (forwarding the child transcript's `send_message` / last assistant text as `last_assistant_message`).

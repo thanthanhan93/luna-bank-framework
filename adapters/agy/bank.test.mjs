@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
@@ -401,6 +401,52 @@ test('agy child Stop resolves parent conversation_id and agent_name from convers
   assert.equal(led.status, 0, led.stderr);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+subagent\s+-\s+dispatch\s+via=subagent role=subagent/);
   assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+subagent\s+-\s+unit:done\s+child=f11d454f/);
+});
+
+test('guard events of an invoke_subagent child carry agent_id and agent_type from conversation_summaries.db, so tool-cap-block caps self and research and never the parent', async () => {
+  const bank = fresh(), cwd = fresh(), agyDir = tmp('agy-db-'), seen = join(fresh(), 'seen.jsonl');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec("CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT NOT NULL DEFAULT '', agent_name TEXT NOT NULL DEFAULT '')");
+  const parentId = fixture('PreToolUse-run_command', cwd).conversationId;
+  const children = [{ id: 'child-self', type: 'self', cap: 2 }, { id: 'child-research', type: 'research', cap: 3 }];
+  const insert = db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)');
+  insert.run(parentId, '', '');
+  for (const c of children) insert.run(c.id, parentId, c.type);
+  db.close();
+
+  cpSync(join(here, '../../guards/global/tool-cap-block'), join(bank, 'guards/global/tool-cap-block'), { recursive: true });
+  const record = `import { appendFileSync } from 'node:fs';\nexport default e => { appendFileSync(${JSON.stringify(seen)}, JSON.stringify([e.hook_event_name, e.session_id, e.agent_id ?? null, e.agent_type ?? null]) + '\\n'); return { fire: false }; };\n`;
+  guard(bank, 'probe-block', { event: '[before-tool, prompt-submit]', effect: 'block' }, record);
+  guard(bank, 'probe-inject', { event: 'after-tool', effect: 'inject' }, record);
+  const env = {
+    BANK_AGY_DIR: agyDir,
+    BANK_TOOL_CAP_TABLE: JSON.stringify(Object.fromEntries(children.map(c => [c.type, c.cap]))),
+    ORCA_TERMINAL_HANDLE: undefined,
+    ORCA_AGENT_SESSION_ID: undefined,
+  };
+  const send = (name, conversationId, over = {}) => invoke(bank, { ...fixture(name, cwd), conversationId, ...over }, env);
+  const read = (conversationId, over) => {
+    const ev = fixture('PreToolUse-run_command', cwd);
+    ev.toolCall.args.CommandLine = 'cat notes.txt';
+    return invoke(bank, { ...ev, conversationId, ...over }, env);
+  };
+
+  for (const c of children) {
+    for (let n = 1; n < c.cap; n++) assert.equal(await read(c.id, { lastUserInput: '' }), '', `${c.type} read ${n} is under the cap`);
+    assert.match(await read(c.id, { lastUserInput: '' }), new RegExp(`^{"decision":"deny","reason":"tool-cap-block: .*attempt ${c.cap} of ${c.cap}`), `${c.type} read ${c.cap} reaches the cap`);
+    await send('PostToolUse-edit_file', c.id, { lastUserInput: '' });
+    await send('PreInvocation-0', c.id, { lastUserInput: '' });
+  }
+  for (let n = 1; n <= 4; n++) assert.equal(await read(parentId), '', `parent read ${n} is never capped`);
+  await send('PostToolUse-edit_file', parentId);
+  await send('PreInvocation-0', parentId);
+
+  const rows = readFileSync(seen, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const identities = id => [...new Set(rows.filter(r => r[1] === id).map(r => JSON.stringify([r[0], r[2], r[3]])))].map(r => JSON.parse(r));
+  const moments = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit'];
+  for (const c of children) assert.deepEqual(identities(c.id), moments.map(m => [m, c.id, c.type]));
+  assert.deepEqual(identities(parentId), moments.map(m => [m, null, null]));
 });
 
 test('agy reviewer subagent Stop records APPROVE, CHANGES and REJECT verdicts from send_message (full and compact transcript) and PLANNER_RESPONSE content', async () => {

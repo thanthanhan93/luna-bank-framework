@@ -249,6 +249,17 @@ test('guardDeployState: a bank guard folder path linked to a plain file is repor
   assert.deepEqual(g.guardDeployState(root, bank).map(r => [r.id, r.state]), [['keep', 'differs']]);
 });
 
+test('guardDeployState: a guard behind a symlinked scope, or a bank copy that cannot be read, is differs, not thrown', () => {
+  const root = tmp(), linkedBank = tmp(), realBank = tmp(), target = tmp();
+  put(root, 'guards/global/keep/GUARD.md', decl());
+  put(target, 'keep/GUARD.md', decl());
+  mkdirSync(join(linkedBank, 'guards'));
+  symlinkSync(target, join(linkedBank, 'guards', 'global'), 'dir');
+  mkdirSync(join(realBank, 'guards/global/keep'), { recursive: true });
+  symlinkSync(join(realBank, 'gone.md'), join(realBank, 'guards/global/keep/GUARD.md'));
+  for (const bank of [linkedBank, realBank]) assert.deepEqual(g.guardDeployState(root, bank).map(r => [r.id, r.state]), [['keep', 'differs']]);
+});
+
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {
   const b = tmp();
   mkdirSync(join(b, 'guards/global/g-bad/GUARD.md'), { recursive: true });

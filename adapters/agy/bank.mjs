@@ -173,6 +173,19 @@ function readChildSummary(conversationId) {
   } catch { return null; } finally { try { db?.close(); } catch {} }
 }
 
+const GUARD_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PreInvocation']);
+
+/**
+ * @param {{ hookEventName?: string, conversationId?: string }} input
+ * @returns {{ agent_id?: string, agent_type?: string }} the subagent identity guards key on; empty for a main session
+ */
+function childIdentity({ hookEventName, conversationId }) {
+  if (!GUARD_EVENTS.has(hookEventName ?? '')) return {};
+  const info = readChildSummary(conversationId);
+  if (!info?.parent) return {};
+  return { agent_id: conversationId, ...(info.agent ? { agent_type: info.agent } : {}) };
+}
+
 const TOOLS = { run_command: 'Bash', read_file: 'Read', write_file: 'Write', edit_file: 'Edit', invoke_subagent: 'Agent' };
 const snake = k => k.replace(/[A-Z]/g, (c, i) => (i ? '_' : '') + c.toLowerCase());
 const RENAME = { command_line: 'command', path: 'file_path', replacement: 'new_string', target: 'old_string' };
@@ -187,6 +200,7 @@ function canonicalEvent(input) {
     cli: 'agy',
     hook_event_name: input.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : input.hookEventName,
     session_id: input.conversationId,
+    ...childIdentity(input),
     cwd: input.cwd,
     ...(transcriptPath ? { transcript_path: transcriptPath } : {}),
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),

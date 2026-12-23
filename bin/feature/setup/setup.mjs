@@ -502,7 +502,7 @@ async function runSetup() {
   bankSkeleton();
   configAndCliLinks();
   globalInstructionsStep();
-  if (existsSync(BANK)) guardsStep();
+  guardsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
   const pstackCtx = { dry: DRY, say, section, shortPath, link, unlinkStale, runClaude, addConflict: () => { conflicts++; } };

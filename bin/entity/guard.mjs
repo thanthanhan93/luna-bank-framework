@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path';
 import { readFileSync, existsSync, readdirSync, cpSync, rmSync, mkdirSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
-import { dirs, isDir } from '../infra/fs.mjs';
+import { dirs } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 
 export const GUARD_FILE = 'GUARD.md';
@@ -59,19 +59,19 @@ const filesUnder = (dir, rel = '') => readdirSync(join(dir, rel), { withFileType
 /** @param {string} p @returns {boolean} true for a symlink, dangling included */
 const isLink = p => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
 
-/** @param {string} src repo guard folder @param {string} dest bank guard folder @returns {'same' | 'missing' | 'differs'} */
+/** @param {string} src repo guard folder @param {string} dest bank guard folder @returns {'same' | 'missing' | 'differs'} an unreadable dest differs */
 export function guardCopyState(src, dest) {
   if (!existsSync(dest)) return 'missing';
-  if (isLink(dest) && !isDir(dest)) return 'differs';
-  const a = filesUnder(src), b = filesUnder(dest);
-  if (a.join('\n') !== b.join('\n')) return 'differs';
-  return a.every(f => readFileSync(join(src, f)).equals(readFileSync(join(dest, f)))) ? 'same' : 'differs';
+  const files = filesUnder(src), contents = files.map(f => readFileSync(join(src, f)));
+  let same = false;
+  try { same = files.join('\n') === filesUnder(dest).join('\n') && files.every((f, i) => contents[i].equals(readFileSync(join(dest, f)))); } catch {}
+  return same ? 'same' : 'differs';
 }
 
-/** @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, src: string, dest: string, state: 'same' | 'missing' | 'differs' }>} one row per repo guard folder */
+/** @param {string} root framework repo root @param {string} [bank] @returns {Array<{ scope: string, id: string, src: string, dest: string, state: 'same' | 'missing' | 'differs' }>} one row per repo guard folder; a dest behind a symlink differs, whatever it holds */
 export const guardDeployState = (root, bank = BANK) => [...guardFolders(root)].map(({ scope, id, dir }) => {
   const dest = join(guardsDir(bank), scope, id);
-  return { scope, id, src: dir, dest, state: guardCopyState(dir, dest) };
+  return { scope, id, src: dir, dest, state: guardDestLinked(scope, id, bank) ? 'differs' : guardCopyState(dir, dest) };
 });
 
 /** True when the bank guards root, the scope or the guard folder itself is a symlink, so a deploy would write outside the bank or replace the link. @param {string} scope @param {string} id @param {string} [bank] @returns {boolean} */
