@@ -1,7 +1,8 @@
 // Domain module: group memory switch (on/off/status) repointing machine links and restoring them. Used by: bin/feature/setup/group.mjs.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { HOME, ROOT, BANK } from '../../infra/roots.mjs';
+import { guardsDir, CHECK_FILE } from '../../entity/guard.mjs';
 import { projectSkillsHome, skillsRoot } from '../../entity/skill.mjs';
 import { worktrees } from '../../infra/git.mjs';
 import { readGroups, isGroupMemoryOn, readGroupMemoryState, writeGroupMemoryState, clearGroupMemoryState } from '../../entity/group-memory.mjs';
@@ -77,6 +78,53 @@ function missingDirs(dir) {
   return out;
 }
 
+const skillNudgeGuard = base => join(guardsDir(base), 'global', 'skill-nudge', CHECK_FILE);
+
+function writeGuardFile(path, text) {
+  const tmp = `${path}.tmp-${process.pid}`;
+  try {
+    writeFileSync(tmp, text);
+    renameSync(tmp, path);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); }
+    catch (err) { console.error(`bank: group switch: ${tmp}: ${/** @type {Error} */ (err).message}`); }
+    throw e;
+  }
+}
+
+function planGuard(root, bank) {
+  const path = skillNudgeGuard(bank);
+  const st = lst(path);
+  if (!st) return { plan: null };
+  if (!st.isFile()) return { error: `group memory: conflict: ${path} is not a file` };
+  let before, installed;
+  try {
+    before = readFileSync(path, 'utf8');
+    installed = readFileSync(skillNudgeGuard(root), 'utf8');
+  } catch (e) {
+    return { error: `group memory: on failed: ${/** @type {Error} */ (e).message}` };
+  }
+  return { plan: { path, before, installed } };
+}
+
+function rollbackGuard(g) {
+  try {
+    const st = lst(g.path);
+    if (st && !st.isFile()) return [`group memory: rollback: ${g.path} is not a file; left untouched`];
+    if (st) {
+      const current = readFileSync(g.path, 'utf8');
+      if (current === g.before) return [];
+      if (current !== g.installed) return [`group memory: rollback: ${g.path} changed; left untouched`];
+    } else {
+      ensureDir(dirname(g.path), null);
+    }
+    writeGuardFile(g.path, g.before);
+    return [];
+  } catch (e) {
+    return [`group memory: rollback ${g.path}: ${/** @type {Error} */ (e).message}`];
+  }
+}
+
 function planOn(home, root, bank) {
   const plan = [];
   for (const t of managedTargets(home, root)) {
@@ -144,17 +192,24 @@ export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now(
     const st = lst(t.path);
     if (st && !st.isSymbolicLink()) return { ok: false, code: 1, lines: [], errors: [`group memory: conflict: ${t.path} is not a symlink`] };
   }
+  const guard = planGuard(root, bank);
+  if (guard.error) return { ok: false, code: 1, lines: [], errors: [guard.error] };
   const plan = planOn(home, root, bank);
   const createdDirs = [];
   for (const t of targets) for (const d of missingDirs(dirname(t.path))) if (!createdDirs.includes(d)) createdDirs.push(d);
-  const state = { on: true, worktree: root, startedAt: new Date(now).toISOString(), backups: plan.map(backupOf), createdDirs };
+  const state = { on: true, worktree: root, startedAt: new Date(now).toISOString(), backups: plan.map(backupOf), createdDirs, guard: guard.plan };
   try { writeGroupMemoryState(state, home); }
   catch (e) {
     const msg = /** @type {Error} */ (e).message;
     return { ok: false, code: 1, lines: [], errors: [`group memory: on failed: ${msg}`] };
   }
   const applied = [];
+  let guardApplied = null;
   try {
+    if (guard.plan) {
+      guardApplied = guard.plan;
+      writeGuardFile(guard.plan.path, guard.plan.installed);
+    }
     for (const e of plan) {
       applied.push(e);
       if (e.newTarget) {
@@ -168,7 +223,8 @@ export function groupOn({ home = HOME, root = ROOT, bank = BANK, now = Date.now(
     }
   } catch (e) {
     const msg = /** @type {Error} */ (e).message;
-    const rollbackErrors = rollbackOn(applied, createdDirs);
+    const rollbackErrors = guardApplied ? rollbackGuard(guardApplied) : [];
+    rollbackErrors.push(...rollbackOn(applied, createdDirs));
     if (!rollbackErrors.length) {
       clearGroupMemoryState(home);
       return { ok: false, code: 1, lines: [], errors: [`group memory: on failed: ${msg}; rolled back`] };
@@ -225,6 +281,31 @@ export function groupOff({ home = HOME } = {}) {
       restored++;
     } catch (e) {
       errors.push(`group memory: could not restore ${b.path}: ${/** @type {Error} */ (e).message}`);
+    }
+  }
+  const guard = state.guard && typeof state.guard === 'object' ? state.guard : null;
+  if (guard) {
+    try {
+      const st = lst(guard.path);
+      if (st && !st.isFile()) {
+        errors.push(`group memory: conflict: ${guard.path} is not a file; left untouched; skipped restore`);
+      } else if (!st) {
+        ensureDir(dirname(guard.path), null);
+        writeGuardFile(guard.path, guard.before);
+        restored++;
+      } else {
+        const current = readFileSync(guard.path, 'utf8');
+        if (current === guard.installed) {
+          writeGuardFile(guard.path, guard.before);
+          restored++;
+        } else if (current === guard.before) {
+          restored++;
+        } else {
+          errors.push(`group memory: conflict: ${guard.path} changed while group memory was on; left untouched; skipped restore`);
+        }
+      }
+    } catch (e) {
+      errors.push(`group memory: could not restore ${guard.path}: ${/** @type {Error} */ (e).message}`);
     }
   }
   const created = Array.isArray(state.createdDirs) ? [...state.createdDirs].reverse() : [];

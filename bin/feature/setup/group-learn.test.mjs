@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from '../../testkit.mjs';
+import { tmp, BASE, SCRIPT } from '../../testkit.mjs';
+import { spawnProc } from '../../testkit/proc.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { appendInbox, dropLesson } from '../../entity/group-memory.mjs';
 import { filterOwnerMessages } from '../../source/owner-messages.mjs';
@@ -507,6 +508,76 @@ test('unreadable group.json on first run keeps its initial window so a later run
   assert.equal(res2.error, undefined);
   assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
   assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+});
+
+const cliEnv = (home, bank) => ({ PATH: BASE, HOME: home, MEMORY_BANK: bank });
+
+test('group learn command on unreadable group.json persists the initial cursor, fails, and a later run keeps the window', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const groupFile = join(dir, 'group.json');
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  chmodSync(groupFile, 0o000);
+  try {
+    try { readFileSync(groupFile); t.skip('file mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.notEqual(res.code, 0);
+    assert.doesNotMatch(`${res.err}${res.out}`, /unknown group/);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    chmodSync(groupFile, 0o644);
+  }
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const m = msg(repo, 'always run the smoke test');
+  const reader = ({ sinceMs: s, untilMs: u }) => (msgMs >= s && msgMs < u ? [m] : []);
+  const goodAsk = async req => (req.model === scanModel
+    ? { text: '1 | always run the smoke test | Do the smoke test first.', cost: 0.1 }
+    : { text: '1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const laterMs = nowMs + 25 * 3600000;
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: laterMs, ask: goodAsk, reader });
+  assert.equal(res2.error, undefined);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+});
+
+test('group learn without --group reports each unreadable group dir with exit 1 and keeps its cursor', async t => {
+  const { base, bank, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const brokenDir = join(bank, 'groups', 'broken');
+  mkdirSync(brokenDir, { recursive: true });
+  const brokenGroup = join(brokenDir, 'group.json');
+  writeFileSync(brokenGroup, JSON.stringify({ repos: [repo], bots: [] }));
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const brokenCursor = join(bank, '.cache', 'group-learn', 'broken.json');
+  chmodSync(brokenGroup, 0o000);
+  try {
+    try { readFileSync(brokenGroup); t.skip('file mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.equal(res.code, 1);
+    assert.match(`${res.err}${res.out}`, /broken: error/);
+    assert.equal(existsSync(brokenCursor), true);
+    assert.equal(JSON.parse(readFileSync(brokenCursor, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+    assert.equal(JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8')).lastRunAt, new Date(nowMs).toISOString());
+  } finally {
+    chmodSync(brokenGroup, 0o644);
+  }
+});
+
+test('group learn with a missing group name still reports unknown group with exit 2', async t => {
+  const { base, bank, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'nope'], { env: cliEnv(home, bank), cwd: repo, t }).done;
+  assert.equal(res.code, 2);
+  assert.match(res.err, /unknown group nope/);
 });
 
 test('unreadable inbox on first run keeps its initial window so a later run reads those messages', async t => {

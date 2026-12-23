@@ -39,6 +39,13 @@ function bankRoot() {
   return join(homedir(), 'bank');
 }
 
+function groupMemoryOn() {
+  try {
+    const f = join(homedir(), '.config', 'luna-bank', 'group-memory', 'state.json');
+    return JSON.parse(readFileSync(f, 'utf8'))?.on === true;
+  } catch { return false; }
+}
+
 function projectFromCwd(cwd) {
   if (typeof cwd !== 'string' || !cwd) return '';
   let d = resolve(cwd);
@@ -145,6 +152,7 @@ function inScopeSkills(bank, proj) {
 export default (event, ctx) => {
   try {
     if (!event || typeof event !== 'object') return { fire: false };
+    if (groupMemoryOn()) return { fire: false };
     const dir = ctx?.state?.dir || '';
     const key = sessionKey(event);
     const newlyLoaded = loadedInEvent(event);

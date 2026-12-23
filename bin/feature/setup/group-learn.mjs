@@ -9,7 +9,7 @@ import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { repoRoot } from '../../infra/git.mjs';
 import { today } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
-import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock } from '../../entity/group-memory.mjs';
+import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock, groupsRoot, groupDir } from '../../entity/group-memory.mjs';
 import { readOwnerMessages } from '../../source/owner-messages.mjs';
 
 const LEARN_USAGE = 'usage: bank group learn [--group <name>] [--dry] [--since <iso|Nd|Nh>] [--now <iso>]';
@@ -463,7 +463,15 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
     writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
   }
   const group = readGroups(bank).find(g => g.name === name);
-  if (!group) throw new Error(`group ${name} not found`);
+  if (!group) {
+    const groupFile = join(groupDir(name, bank), 'group.json');
+    if (existsSync(groupFile)) {
+      try { readFileSync(groupFile, 'utf8'); }
+      catch (e) { throw new Error(`group ${name}: ${/** @type {Error} */ (e).message}`); }
+      throw new Error(`group ${name}: invalid group.json`);
+    }
+    throw new Error(`group ${name} not found`);
+  }
   try {
     const snapshotRaw = snapshotInboxRaw(name, bank);
     const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
@@ -573,15 +581,27 @@ function parseLearnArgs(args) {
   return o;
 }
 
+function groupNames(bank) {
+  const root = groupsRoot(bank);
+  if (!existsSync(root)) return [];
+  let entries;
+  try { entries = readdirSync(root, { withFileTypes: true }); }
+  catch (e) { console.error(`bank: group learn: ${root}: ${/** @type {Error} */ (e).message}`); return []; }
+  return entries
+    .filter(e => e.isDirectory() && existsSync(join(root, e.name, 'group.json')))
+    .map(e => e.name)
+    .sort();
+}
+
 export async function runLearn(args = [], { bank = BANK, ask, out = s => process.stdout.write(s) } = {}) {
   const opts = parseLearnArgs(args);
   if (opts.error) { console.error(`${opts.error}\n${LEARN_USAGE}`); return 2; }
-  const groups = readGroups(bank);
-  let names;
+  const names = groupNames(bank);
   if (opts.group) {
-    if (!groups.some(g => g.name === opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
-    names = [opts.group];
-  } else names = groups.map(g => g.name).sort();
+    if (!names.includes(opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
+    names.length = 0;
+    names.push(opts.group);
+  }
   const nowMs = opts.nowMs ?? Date.now();
   let sinceMs;
   if (opts.since !== undefined) {

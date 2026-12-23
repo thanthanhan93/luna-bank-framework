@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnProc } from '../../testkit/proc.mjs';
@@ -30,6 +30,7 @@ test('on then off in an isolated home restores the same links and files', async 
     join(home, '.claude', 'rules'), join(home, '.claude', 'skills'), join(home, '.gemini'),
     join(repo, '.claude', 'skills'), bot,
     join(bank, 'rules', 'global'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'), join(bank, 'guards', 'global', 'other'),
   ]) mkdirSync(d, { recursive: true });
   for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md', 'GEMINI.md']) writeFileSync(join(old, f), `old ${f}\n`);
   writeFileSync(join(bank, 'rules', 'global', 'old.md'), 'OLD RULE TEXT\n');
@@ -37,6 +38,8 @@ test('on then off in an isolated home restores the same links and files', async 
   writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [bot] }));
   writeFileSync(join(bank, 'groups', 'cds', 'guide.md'), 'Guide: run the smoke test before opening a PR.\n');
   writeFileSync(join(bank, 'groups', 'cds', 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'Owner wants the PoC today' }) + '\n');
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
+  writeFileSync(join(bank, 'guards', 'global', 'other', 'check.mjs'), '// unrelated guard\n');
   symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
   symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
   symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
@@ -68,6 +71,9 @@ test('on then off in an isolated home restores the same links and files', async 
   ]) assert.throws(() => lstatSync(p), p);
   assert.equal(readlinkSync(join(home, '.claude', 'skills', 'keep')), join(old, 'foreign'));
   assert.equal(readlinkSync(join(repo, '.claude', 'skills', 'own')), join(old, 'foreign'));
+  const liveGuard = join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs');
+  assert.equal(readFileSync(liveGuard, 'utf8'), readFileSync(join(WORKTREE, 'guards', 'global', 'skill-nudge', 'check.mjs'), 'utf8'));
+  assert.equal(readFileSync(join(bank, 'guards', 'global', 'other', 'check.mjs'), 'utf8'), '// unrelated guard\n');
 
   const glossary = await exec(['context', 'glossary']);
   assert.equal(glossary.code, 0, glossary.err);
@@ -97,6 +103,7 @@ test('on then off in an isolated home restores the same links and files', async 
   const off = await exec(['group', 'off']);
   assert.equal(off.code, 0, off.err);
   assert.match(off.out, /group memory: off/);
+  assert.equal(readFileSync(liveGuard, 'utf8'), '// old live skill-nudge guard\n');
   assert.deepEqual(snapshot(base), before);
 });
 
@@ -106,10 +113,12 @@ test('on fails midway and rolls back to the original tree', async t => {
   for (const d of [
     join(old, 'framework'), join(home, '.config', 'luna-bank'), join(home, '.local', 'bin'),
     join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
   ]) mkdirSync(d, { recursive: true });
   writeFileSync(join(home, '.config', 'opencode'), 'owner file\n');
   for (const f of ['bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
   writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
   symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
   symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
   symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
@@ -131,9 +140,11 @@ test('off leaves an owner file at a managed path, keeps state and finishes on re
   for (const d of [
     join(old, 'framework'), join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
     join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
   ]) mkdirSync(d, { recursive: true });
   for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
   writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
   symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
   symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
   symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
@@ -174,9 +185,11 @@ test('off leaves an owner symlink at a managed path, keeps state and finishes on
     join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
     join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'),
     join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
   ]) mkdirSync(d, { recursive: true });
   for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
   writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
   symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
   symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
   symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
@@ -209,6 +222,68 @@ test('off leaves an owner symlink at a managed path, keeps state and finishes on
   assert.deepEqual(snapshot(base), before);
   const status2 = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
   assert.match(status2.out, /group memory: off/);
+});
+
+test('off leaves an owner-modified skill-nudge guard, keeps state and finishes on retry', async t => {
+  const base = tmp('group-guard-conflict-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'), join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
+    join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
+  symlinkSync(join(bank, 'skills', 'global', 'x'), join(home, '.claude', 'skills', 'learned'));
+  const env = childEnv(home, bank);
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  const liveGuard = join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs');
+  const branchGuard = readFileSync(join(WORKTREE, 'guards', 'global', 'skill-nudge', 'check.mjs'), 'utf8');
+  assert.equal(readFileSync(liveGuard, 'utf8'), branchGuard);
+  writeFileSync(liveGuard, '// owner changed the guard while on\n');
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.notEqual(off.code, 0);
+  assert.match(off.err, /conflict/);
+  assert.equal(readFileSync(liveGuard, 'utf8'), '// owner changed the guard while on\n');
+  const status = await spawnProc('node', [SCRIPT, 'group', 'status'], { env, cwd: repo, t }).done;
+  assert.match(status.out, /group memory: on/);
+  writeFileSync(liveGuard, branchGuard);
+  const off2 = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off2.code, 0, off2.err);
+  assert.equal(readFileSync(liveGuard, 'utf8'), '// old live skill-nudge guard\n');
+  assert.deepEqual(snapshot(base), before);
+});
+
+test('on skips the guard deploy when the bank has no skill-nudge guard file, and off stays clean', async t => {
+  const base = tmp('group-guard-missing-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'), join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
+    join(home, '.claude', 'skills'), join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
+  symlinkSync(join(bank, 'skills', 'global', 'x'), join(home, '.claude', 'skills', 'learned'));
+  const env = childEnv(home, bank);
+  const before = snapshot(base);
+  const liveGuard = join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs');
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  assert.equal(existsSync(liveGuard), false);
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off.code, 0, off.err);
+  assert.deepEqual(snapshot(base), before);
 });
 
 test('parallel inbox appends lose no line', async t => {
@@ -289,9 +364,11 @@ test('on removes bank skill links in group repo worktrees and off restores them'
     join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'), join(home, '.local', 'bin'),
     join(home, '.claude', 'skills'), join(home, '.gemini'),
     join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
   ]) mkdirSync(d, { recursive: true });
   for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md', 'GEMINI.md']) writeFileSync(join(old, f), `old ${f}\n`);
   writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
   symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
   symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
   symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));

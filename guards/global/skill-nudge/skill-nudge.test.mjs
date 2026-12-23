@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -26,6 +26,18 @@ const runWithBank = (event, dir, bank) => {
     return check(event, { state: { dir } });
   } finally {
     if (old === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = old;
+  }
+};
+
+const runWithHome = (event, dir, bank, home) => {
+  const old = process.env.MEMORY_BANK, oldHome = process.env.HOME;
+  process.env.MEMORY_BANK = bank;
+  process.env.HOME = home;
+  try {
+    return check(event, { state: { dir } });
+  } finally {
+    if (old === undefined) delete process.env.MEMORY_BANK; else process.env.MEMORY_BANK = old;
+    if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome;
   }
 };
 
@@ -141,6 +153,32 @@ test('subagent isolation: main loading a skill does not suppress fire for a suba
   assert.equal(runWithBank(bashEv('opencode run --standalone', { session_id: 's1', agent_id: 'sub1' }), state, bank).fire, true);
   assert.equal(runWithBank({ hook_event_name: 'PostToolUse', session_id: 's1', agent_id: 'sub1', cwd: '/tmp', tool_name: 'Skill', tool_input: { skill: 'op-skill' } }, state, bank).fire, false);
   assert.equal(runWithBank(bashEv('opencode run --standalone', { session_id: 's1', agent_id: 'sub1' }), state, bank).fire, false);
+});
+
+test('silent while group memory is on and nudges again when state is off, absent or unreadable', () => {
+  const bank = tmp(), state = tmp(), home = tmp();
+  writeSkill(bank, 'global', 'group-skill', '"\\bgroup-cli\\b"');
+  const stateDir = join(home, '.config', 'luna-bank', 'group-memory');
+  mkdirSync(stateDir, { recursive: true });
+  const statePath = join(stateDir, 'state.json');
+
+  writeFileSync(statePath, JSON.stringify({ on: true }));
+  assert.deepEqual(runWithHome(bashEv('group-cli run', { session_id: 'g1' }), state, bank, home), { fire: false });
+
+  writeFileSync(statePath, JSON.stringify({ on: false }));
+  const off = runWithHome(bashEv('group-cli run', { session_id: 'g1' }), state, bank, home);
+  assert.equal(off.fire, true);
+  assert.match(off.detail, /group-skill/);
+
+  writeFileSync(statePath, '{not json');
+  const bad = runWithHome(bashEv('group-cli run', { session_id: 'g1' }), state, bank, home);
+  assert.equal(bad.fire, true);
+  assert.match(bad.detail, /group-skill/);
+
+  unlinkSync(statePath);
+  const absent = runWithHome(bashEv('group-cli run', { session_id: 'g1' }), state, bank, home);
+  assert.equal(absent.fire, true);
+  assert.match(absent.detail, /group-skill/);
 });
 
 test('writes nothing to ctx.state.dir when session does not load a skill; fails open without state dir', () => {
