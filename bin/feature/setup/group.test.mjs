@@ -342,6 +342,19 @@ test('recordCase on unreadable cases file throws and does not overwrite', async 
   assert.equal(readFileSync(casesFile, 'utf8'), old);
 });
 
+test('recordCase on malformed cases file throws and does not rewrite', async () => {
+  const base = tmp('group-cases-malformed-');
+  const bank = join(base, 'bank');
+  const dir = join(bank, 'groups', 'cds');
+  mkdirSync(dir, { recursive: true });
+  const casesFile = join(dir, 'cases.jsonl');
+  const old = JSON.stringify({ at: '2026-12-20T00:00:00.000Z', text: 'old', lesson: 'Old.', count: 1, status: 'active' }) + '\n';
+  const raw = old + 'not valid json\n';
+  writeFileSync(casesFile, raw);
+  assert.throws(() => recordCase('cds', { text: 'new', lesson: 'New.', at: '2026-12-23T00:00:00.000Z' }, bank), /cases/i);
+  assert.equal(readFileSync(casesFile, 'utf8'), raw);
+});
+
 test('clearProcessedInbox on unreadable inbox throws and does not overwrite', async t => {
   const base = tmp('group-inbox-unreadable-');
   const bank = join(base, 'bank');

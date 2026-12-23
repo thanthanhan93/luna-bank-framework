@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -442,6 +442,37 @@ test('dry first run with no cursor writes no cursor', async () => {
   assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
 });
 
+test('unreadable inbox on first run keeps its initial window so a later run reads those messages', async t => {
+  const { bank, dir, repo } = setup();
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const m = msg(repo, 'always run the smoke test');
+  const reader = ({ sinceMs: s, untilMs: u }) => (msgMs >= s && msgMs < u ? [m] : []);
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  writeFileSync(inboxFile, '');
+  chmodSync(inboxFile, 0o000);
+  try {
+    try { readFileSync(inboxFile); t.skip('file mode does not deny read'); return; }
+    catch {}
+    const res1 = await learnGroup({ name: 'cds', bank, dry: false, nowMs, ask: async () => ({ text: '', cost: 0 }), reader });
+    assert.match(res1.error ?? '', /EACCES|permission denied/i);
+    assert.equal(existsSync(cursorFile), true);
+    assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    chmodSync(inboxFile, 0o644);
+  }
+  const goodAsk = async req => (req.model === scanModel
+    ? { text: '1 | always run the smoke test | Do the smoke test first.', cost: 0.1 }
+    : { text: '1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const laterMs = nowMs + 25 * 3600000;
+  const res2 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: laterMs, ask: goodAsk, reader });
+  assert.equal(res2.error, undefined);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(cursorFile, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+});
+
 test('first run with unreadable guide keeps its initial window so a later run reads those messages', async t => {
   const { bank, dir, repo } = setup();
   const guideFile = join(dir, 'guide.md');
@@ -525,6 +556,62 @@ test('unreadable inbox at commit aborts before writes and keeps lines added duri
   assert.equal(JSON.parse(inbox[0]).text, 'check the smoke test first');
   assert.equal(JSON.parse(inbox[1]).text, 'added during the run');
   assert.equal(readFileSync(guideFile, 'utf8'), guideBefore);
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+});
+
+test('malformed cases line aborts learn without overwriting cases, clearing inbox or advancing cursor', async () => {
+  const { bank, dir } = setup();
+  const casesFile = join(dir, 'cases.jsonl');
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const guideFile = join(dir, 'guide.md');
+  const oldCase = JSON.stringify({ at: '2026-12-20T00:00:00.000Z', text: 'old words', lesson: 'Old lesson.', count: 1, status: 'active' });
+  const casesRaw = `${oldCase}\nnot valid json\n`;
+  writeFileSync(casesFile, casesRaw);
+  const line = JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' });
+  writeFileSync(inboxFile, line + '\n');
+  const guideBefore = readFileSync(guideFile, 'utf8');
+  const ask = async () => ({ text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.match(res.error ?? '', /cases/i);
+  assert.equal(readFileSync(casesFile, 'utf8'), casesRaw);
+  assert.equal(readFileSync(inboxFile, 'utf8'), line + '\n');
+  assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
+  assert.equal(readFileSync(guideFile, 'utf8'), guideBefore);
+});
+
+test('guide recreated unreadable during the run aborts commit before any writes', async t => {
+  const { bank, dir } = setup();
+  const guideFile = join(dir, 'guide.md');
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const ownerContent = '# Guide\n\n- Owner wrote this during the run.\n';
+  writeFileSync(guideFile, ownerContent);
+  chmodSync(guideFile, 0o000);
+  let denies = false;
+  try { readFileSync(guideFile); }
+  catch { denies = true; }
+  finally { chmodSync(guideFile, 0o644); }
+  if (!denies) { t.skip('file mode does not deny read'); return; }
+  unlinkSync(guideFile);
+  const line = JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' });
+  writeFileSync(inboxFile, line + '\n');
+  let created = false;
+  const ask = async () => {
+    if (!created) {
+      created = true;
+      writeFileSync(guideFile, ownerContent);
+      chmodSync(guideFile, 0o000);
+    }
+    return { text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 };
+  };
+  let res;
+  try {
+    res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  } finally {
+    chmodSync(guideFile, 0o644);
+  }
+  assert.match(res.error ?? '', /EACCES|permission denied/i);
+  assert.equal(readFileSync(guideFile, 'utf8'), ownerContent);
+  assert.equal(readFileSync(inboxFile, 'utf8'), line + '\n');
   assert.equal(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')), false);
 });
 

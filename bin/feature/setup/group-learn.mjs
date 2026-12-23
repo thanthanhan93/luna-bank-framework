@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { load2, realOrSelf, underDir } from '../../infra/fs.mjs';
+import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { repoRoot } from '../../infra/git.mjs';
 import { today } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
@@ -461,12 +461,12 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
   const at = new Date(untilMs).toISOString();
   let cost = 0;
   try {
-    const snapshotRaw = snapshotInboxRaw(name, bank);
-    const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
     const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
     if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
       writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
     }
+    const snapshotRaw = snapshotInboxRaw(name, bank);
+    const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
     const files = loadFiles(name, bank);
     const inGroup = buildInGroup(group);
     const messages = reader({ inGroup, sinceMs: resolvedSince, untilMs: untilMs + 1 });
@@ -521,7 +521,7 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
     const commit = withGroupWriteLock(name, bank, () => {
       snapshotInboxRaw(name, bank);
       for (const e of changedFiles) {
-        const current = existsSync(e.path) ? load2(e.path) : '';
+        const current = existsSync(e.path) ? readFileSync(e.path, 'utf8') : '';
         if (current !== e.before) return { error: 'file changed during the run; retry' };
       }
       const casesNow = existsSync(casesPath(name, bank)) ? readFileSync(casesPath(name, bank), 'utf8') : '';

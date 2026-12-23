@@ -169,7 +169,7 @@ export function readCases(name, bank = BANK) {
     const s = line.trim();
     if (!s) continue;
     try { out.push(JSON.parse(s)); }
-    catch (e) { console.error(`bank: group cases ${f}: ${/** @type {Error} */ (e).message}`); }
+    catch (e) { throw new Error(`bank: group cases ${f}: ${/** @type {Error} */ (e).message}`); }
   }
   return out;
 }
