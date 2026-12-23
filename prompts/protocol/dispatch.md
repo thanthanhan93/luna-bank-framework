@@ -22,13 +22,11 @@ A session picks one preset; default `cheap`.
 Cells name the CLI that runs the role.
 The `lead` column names the CLI that runs each item lead; the `lead` row of `prompts/pstack/models.md` `Models` holds its model.
 
-| preset | lead | implementer | reviewer | researcher |
-| --- | --- | --- | --- | --- |
-| cheap (default) | agy | agy | agy | claude |
-| company | opencode | opencode | opencode | opencode |
-| claude-only | claude | claude | claude | claude |
-
-- `thinker` uses the same CLI as `reviewer` in each preset.
+| preset | lead | implementer | reviewer | researcher | thinker |
+| --- | --- | --- | --- | --- | --- |
+| cheap (default) | agy | agy | agy | claude | agy |
+| company | opencode | opencode | opencode | opencode | opencode |
+| claude-only | claude | claude | claude | claude | claude |
 
 - `cheap` (default): personal projects.
 - `company`: company projects.

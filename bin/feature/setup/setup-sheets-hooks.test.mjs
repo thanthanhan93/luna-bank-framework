@@ -15,9 +15,34 @@ test('pstack bank playbook linked for every project and orca.md is not linked, r
   assert.ok(lstatSync(dst).isSymbolicLink());
   assert.equal(realpathSync(dst), realpathSync(src));
   assert.equal(existsSync(join(home, '.agents/playbooks', 'orca.md')), false);
-  assert.ok(lstatSync(join(home, '.claude/pstack-models.md')).isFile());
-  assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
+  const claudeSheet = join(home, '.claude/pstack-models.md');
+  assert.ok(lstatSync(claudeSheet).isFile());
+  assert.equal(readFileSync(join(home, '.claude/rules/pstack-models.md'), 'utf8'), readFileSync(claudeSheet, 'utf8'));
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^(created|updated) .*pstack/m);
+});
+
+test('pstack model sheets: claude rules copy matches the claude sheet, opencode and agy get none, --dry creates nothing', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  const env = claudeEnv(home);
+  const claudeSheet = join(home, '.claude/pstack-models.md');
+  const rulesSheet = join(home, '.claude/rules/pstack-models.md');
+
+  const dry = run(env, 'setup', '--dry'); assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would create ~\/\.claude\/rules\/pstack-models\.md$/m);
+  assert.equal(existsSync(rulesSheet), false);
+  assert.equal(existsSync(claudeSheet), false);
+
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rules = readFileSync(rulesSheet, 'utf8');
+  assert.match(rules, /feature, refactoring: sonnet\n/);
+  assert.equal(rules, readFileSync(claudeSheet, 'utf8'));
+  assert.equal(existsSync(join(home, '.config/opencode/rules/pstack-models.md')), false);
+  assert.equal(existsSync(join(home, '.gemini/config/rules/pstack-models.md')), false);
+
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.doesNotMatch(r2.stdout, /^(created|updated) /m);
 });
 
 test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {

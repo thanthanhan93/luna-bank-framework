@@ -394,7 +394,11 @@ export const opencodeJson = () => join(opencodeDir(), 'opencode.json');
 /** @returns {Array<{ path: string, content: string }>} the model sheets setup writes on this machine */
 export function pstackSheets() {
   const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
-  const sheets = [{ path: join(claudeConfigDir(), 'pstack-models.md'), content: renderSheet(parsed, 'claude') }];
+  const claude = renderSheet(parsed, 'claude');
+  const sheets = [
+    { path: join(claudeConfigDir(), 'pstack-models.md'), content: claude },
+    { path: join(claudeConfigDir(), 'rules', 'pstack-models.md'), content: claude },
+  ];
   if (existsSync(opencodeDir())) sheets.push({ path: opencodeSheet(), content: renderSheet(parsed, 'opencode') });
   const geminiDir = join(HOME, '.gemini');
   if (existsSync(geminiDir)) sheets.push({ path: join(geminiDir, 'config', 'pstack-models.md'), content: renderSheet(parsed, 'agy') });
