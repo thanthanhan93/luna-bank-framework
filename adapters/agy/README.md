@@ -23,7 +23,8 @@ Argument keys map to snake case, with `CommandLine` to `command`, `Path` to `fil
 A PreToolUse hook that prints any JSON without an `allow` or `ask` decision denies the call: probed 2026-11-25, `{}` and `{"decision":""}` both blocked `run_command`.
 The adapter therefore prints nothing when no guard denies.
 
-Hook payloads carry no parent marker, so on `PreToolUse`, `PostToolUse` and `PreInvocation` the adapter looks the conversation up in `conversation_summaries.db` (`BANK_AGY_DIR`, default `~/.gemini/antigravity-cli`).
+Hook payloads carry no parent marker, so on `PreToolUse`, `PostToolUse` and `PreInvocation` the adapter looks the conversation up in `conversation_summaries.db`.
+The agy folder is `BANK_AGY_DIR` when set; otherwise the part of `transcriptPath` before `/brain/<conversationId>/` (Orca keeps it under `orca/agy-sessions/<id>`); otherwise `~/.gemini/antigravity-cli`.
 When the row names a parent, guards receive `agent_id` (the child conversation id) and `agent_type` (its `agent_name`, such as `self` or `research`); a main session sends neither.
 
 ## Gaps

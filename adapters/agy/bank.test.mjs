@@ -449,6 +449,35 @@ test('guard events of an invoke_subagent child carry agent_id and agent_type fro
   assert.deepEqual(identities(parentId), moments.map(m => [m, null, null]));
 });
 
+test('agy folder comes from the payload transcriptPath when BANK_AGY_DIR is unset, so an Orca-hosted research child is capped and its parent is not', async () => {
+  const bank = fresh(), cwd = fresh(), folder = tmp('agy-orca-folder-');
+  const childId = 'child-research-orca';
+  const parentId = fixture('PreToolUse-run_command', cwd).conversationId;
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const db = new DatabaseSync(join(folder, 'conversation_summaries.db'));
+  db.exec("CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, parent_conversation_id TEXT NOT NULL DEFAULT '', agent_name TEXT NOT NULL DEFAULT '')");
+  const insert = db.prepare('INSERT INTO conversation_summaries (conversation_id, parent_conversation_id, agent_name) VALUES (?, ?, ?)');
+  insert.run(parentId, '', '');
+  insert.run(childId, parentId, 'research');
+  db.close();
+
+  cpSync(join(here, '../../guards/global/tool-cap-block'), join(bank, 'guards/global/tool-cap-block'), { recursive: true });
+  const transcriptPath = join(folder, 'brain', childId, '.system_generated', 'logs', 'transcript.jsonl');
+  const env = {
+    BANK_AGY_DIR: undefined,
+    BANK_TOOL_CAP_TABLE: JSON.stringify({ research: 1 }),
+    ORCA_TERMINAL_HANDLE: undefined,
+    ORCA_AGENT_SESSION_ID: undefined,
+  };
+  const read = (conversationId, over = {}) => {
+    const ev = fixture('PreToolUse-run_command', cwd);
+    ev.toolCall.args.CommandLine = 'cat notes.txt';
+    return invoke(bank, { ...ev, conversationId, transcriptPath, lastUserInput: '', ...over }, env);
+  };
+  assert.match(await read(childId), /^{"decision":"deny","reason":"tool-cap-block: .*attempt 1 of 1/, 'research child read is capped via the folder in transcriptPath');
+  for (let n = 1; n <= 3; n++) assert.equal(await read(parentId), '', `parent read ${n} is never capped`);
+});
+
 test('agy reviewer subagent Stop records APPROVE, CHANGES and REJECT verdicts from send_message (full and compact transcript) and PLANNER_RESPONSE content', async () => {
   const bank = fresh(), repo = mkrepo('agy-review-verdicts'), agyDir = tmp('agy-rev-db-');
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
