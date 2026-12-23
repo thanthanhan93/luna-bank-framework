@@ -987,6 +987,77 @@ test('malformed duplicate directive keeps inbox line and cursor and applies no d
   assert.ok(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')));
 });
 
+test('pending window stays after an explicit --group run until every listed group has a cursor', async t => {
+  const { base, bank, dir, repo } = setup();
+  const home = join(base, 'home');
+  mkdirSync(home, { recursive: true });
+  const webRepo = join(base, 'web-repo');
+  const webDir = join(bank, 'groups', 'web');
+  mkdirSync(webRepo, { recursive: true });
+  mkdirSync(join(webDir, 'howto'), { recursive: true });
+  writeFileSync(join(webDir, 'group.json'), JSON.stringify({ repos: [webRepo], bots: [] }));
+  writeFileSync(join(webDir, 'guide.md'), '# Guide\n\n- Run the lint check before opening a PR.\n');
+  writeFileSync(join(webDir, 'cases.jsonl'), '');
+  writeFileSync(join(webDir, 'inbox.jsonl'), '');
+  const groupsDir = join(bank, 'groups');
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  const windowMs = cfg('group_memory.first_run_window_ms');
+  const msgMs = nowMs - Math.floor(windowMs / 2);
+  const laterMs = nowMs + 25 * 3600000;
+  const pendingFile = join(bank, '.cache', 'group-learn', 'pending-window.json');
+  const cdsCursor = join(bank, '.cache', 'group-learn', 'cds.json');
+  const webCursor = join(bank, '.cache', 'group-learn', 'web.json');
+  chmodSync(groupsDir, 0o000);
+  try {
+    try { readdirSync(groupsDir); t.skip('directory mode does not deny read'); return; }
+    catch {}
+    const res = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(nowMs).toISOString()], { env: cliEnv(home, bank), cwd: repo, t }).done;
+    assert.equal(res.code, 1);
+    assert.equal(JSON.parse(readFileSync(pendingFile, 'utf8')).windowStart, new Date(nowMs - windowMs).toISOString());
+  } finally {
+    chmodSync(groupsDir, 0o755);
+  }
+  const projectDir = join(home, '.claude', 'projects', 'p');
+  mkdirSync(projectDir, { recursive: true });
+  const putTranscript = (file, cwd) => {
+    const path = join(projectDir, file);
+    writeFileSync(path, [
+      { type: 'assistant', timestamp: new Date(msgMs - 60000).toISOString(), cwd, message: { content: 'assistant says hi' } },
+      { type: 'user', timestamp: new Date(msgMs).toISOString(), cwd, message: { content: 'always run the smoke test' } },
+    ].map(r => JSON.stringify(r)).join('\n') + '\n');
+    const mt = laterMs / 1000;
+    utimesSync(path, mt, mt);
+  };
+  putTranscript('cds.jsonl', repo);
+  putTranscript('web.jsonl', webRepo);
+  const stubs = join(base, 'stubs');
+  mkdirSync(stubs, { recursive: true });
+  const claude = join(stubs, 'claude');
+  writeFileSync(claude, [
+    '#!/bin/sh',
+    'cat >/dev/null',
+    'case "$*" in',
+    '  *"--model opus"*) printf \'%s\' \'{"result":"1 | ADD | guide | Do the smoke test first.","total_cost_usd":0}\' ;;',
+    '  *) printf \'%s\' \'{"result":"1 | always run the smoke test | Do the smoke test first.","total_cost_usd":0}\' ;;',
+    'esac',
+  ].join('\n'));
+  chmodSync(claude, 0o755);
+  const env = { PATH: `${stubs}:${BASE}`, HOME: home, MEMORY_BANK: bank };
+  const res2 = await spawnProc('node', [SCRIPT, 'group', 'learn', '--group', 'cds', '--now', new Date(laterMs).toISOString()], { env, cwd: repo, t }).done;
+  assert.equal(res2.code, 0, res2.err + res2.out);
+  assert.match(readFileSync(join(dir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(existsSync(cdsCursor), true);
+  assert.equal(existsSync(webCursor), false);
+  assert.equal(existsSync(pendingFile), true);
+  assert.doesNotMatch(readFileSync(join(webDir, 'guide.md'), 'utf8'), /Do the smoke test first\./);
+  const res3 = await spawnProc('node', [SCRIPT, 'group', 'learn', '--now', new Date(laterMs).toISOString()], { env, cwd: repo, t }).done;
+  assert.equal(res3.code, 0, res3.err + res3.out);
+  assert.match(readFileSync(join(webDir, 'guide.md'), 'utf8'), /- Do the smoke test first\./);
+  assert.equal(JSON.parse(readFileSync(cdsCursor, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+  assert.equal(JSON.parse(readFileSync(webCursor, 'utf8')).lastRunAt, new Date(laterMs).toISOString());
+  assert.equal(existsSync(pendingFile), false);
+});
+
 test('duplicate directives for one inbox line apply nothing and keep it and cursor', async () => {
   const { bank, dir } = setup();
   const inboxFile = join(dir, 'inbox.jsonl');

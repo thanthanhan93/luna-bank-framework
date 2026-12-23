@@ -674,9 +674,10 @@ export async function runLearn(args = [], { bank = BANK, ask, out = s => process
     console.error(`bank: group learn: ${listed.error}`);
     return 1;
   }
-  const names = listed.names;
+  const listedNames = listed.names;
+  const names = [...listedNames];
   if (opts.group) {
-    if (!names.includes(opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
+    if (!listedNames.includes(opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
     names.length = 0;
     names.push(opts.group);
   }
@@ -702,6 +703,6 @@ export async function runLearn(args = [], { bank = BANK, ask, out = s => process
     out(res.report.endsWith('\n') ? res.report : `${res.report}\n`);
     out(`Cost: $${res.cost.toFixed(4)}\n`);
   }
-  if (!opts.dry && names.length > 0 && pendingStart !== null) clearPendingWindow(bank);
+  if (!opts.dry && pendingStart !== null && listedNames.length > 0 && listedNames.every(name => existsSync(cursorPath(name, bank)))) clearPendingWindow(bank);
   return code;
 }
