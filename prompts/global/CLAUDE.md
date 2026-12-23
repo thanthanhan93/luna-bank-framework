@@ -3,7 +3,6 @@
 Always create worktrees inside the repo at `.worktrees/<branch-name>`, never `.claude/worktrees/`.
 
 A subagent whose edits must land on the item's PR works directly in the item worktree: the brief names the item worktree path.
-- When invoking `swarm`, `arena` or `interrogate` on a backlog item, directly or through a playbook, share `.worktrees/<id>`; only parallel file-writing implementations take child worktrees at `.worktrees/<child-branch>`.
 
 ## Context hygiene (keep it lean)
 

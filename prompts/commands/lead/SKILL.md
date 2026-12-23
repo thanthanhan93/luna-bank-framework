@@ -36,7 +36,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 
 4. **Open the PR.**
    - Before PR: `git fetch`, merge `origin/<default-branch>` (never rebase), run full suite on final head, get independent `reviewer` `APPROVE` on exact final head.
-   - Before reporting test or merge readiness, list what was checked and what was not by exact command name, name any live or smoke run separately from unit suites, and when a branch head only got a merge or rebase without re-running checks, state explicitly that it was not re-run on its own and do not claim it green (apply `Shipping` step 3 `patch-id` rules).
+   - Before reporting test or merge readiness, Read `prompts/protocol/protocol.md` § Reporting.
    - PR: open ready (`prompts/pstack/bank.md`); own until merge-ready (CI green, no conflict, no open thread).
 
 5. **Close and report.**

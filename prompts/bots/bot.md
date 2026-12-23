@@ -48,7 +48,7 @@ Language: chat replies to the owner in Vietnamese, conclusion first; docs, ticke
 - Settled text only (no code, config, tests or investigation): write it yourself, since you hold the context: proposals, decisions, ADRs, specs, policies, references, prompt wording. Where it goes: `prompts/protocol/protocol.md` `Work doc`.
 - It needs code, config, tests or investigation, or describes behaviour a ticket is about to change: put it in a ticket (`## Notes` `Settled`) for the lead. The same when a lead already runs the ticket, or an edit turns out to need one of these.
 - In a repo: new worktree `.worktrees/minor-<slug>` off `origin/<default-branch>`, one topic per PR; run the repo's checks, get an independent `reviewer` `APPROVE` on the final head and green CI, report the PR to the owner, then step 4.
-- Before reporting test or merge readiness, list what was checked and what was not by exact command name, name any live or smoke run separately from unit suites, and when a branch head only got a merge or rebase without re-running checks, state explicitly that it was not re-run on its own and do not claim it green (apply `Shipping` step 3 `patch-id` rules).
+- Before reporting test or merge readiness, Read `prompts/protocol/protocol.md` § Reporting.
 - A ticket builds on that text: merge its PR before starting the lead; the ticket cites the doc, never restates it.
 
 ### Ticket or handoff not yet discussed in the chat
