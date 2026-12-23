@@ -213,38 +213,47 @@ function parseDirectives(text, messages, inboxItems) {
     return m ? m.msg : null;
   };
   const out = [];
+  const malformedLine = (id, reason) => {
+    console.error(`bank: group learn: ${reason}`);
+    out.push({ id, kind: null, malformed: reason, words: resolve(id) ?? '' });
+  };
   for (const raw of String(text ?? '').split('\n')) {
     const line = raw.trim();
     if (!line) continue;
     const m = /^([^\s|]+)\s*\|\s*(ADD|EDIT|DELETE|REPEAT|ME|UNSURE|DROP)\b\s*(?:\|\s*([\s\S]*))?$/.exec(line);
-    if (!m) { console.error(`bank: group learn: unknown directive: ${clipText(line)}`); continue; }
+    if (!m) {
+      console.error(`bank: group learn: unknown directive: ${clipText(line)}`);
+      const lead = /^([^\s|]+)\s*\|/.exec(line);
+      if (lead && resolve(lead[1]) !== null) malformedLine(lead[1], `malformed directive for ${lead[1]}`);
+      continue;
+    }
     const id = m[1], kind = m[2], rest = (m[3] ?? '').trim();
     const words = resolve(id);
     if (words === null) { console.error(`bank: group learn: directive for unknown line ${id}`); continue; }
     if (kind === 'DROP') { out.push({ id, kind, words, target: '', text: '' }); continue; }
     if (kind === 'ADD' || kind === 'DELETE') {
       const cut = rest.indexOf('|');
-      if (cut < 0) { console.error(`bank: group learn: malformed ${kind} directive for ${id}`); continue; }
+      if (cut < 0) { malformedLine(id, `malformed ${kind} directive for ${id}`); continue; }
       const target = rest.slice(0, cut).trim();
       const text = rest.slice(cut + 1).trim();
-      if (!target || !text) { console.error(`bank: group learn: malformed ${kind} directive for ${id}`); continue; }
+      if (!target || !text) { malformedLine(id, `malformed ${kind} directive for ${id}`); continue; }
       out.push({ id, kind, words, target, text });
       continue;
     }
     if (kind === 'EDIT') {
       const cut = rest.indexOf('|');
-      if (cut < 0) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
+      if (cut < 0) { malformedLine(id, `malformed EDIT directive for ${id}`); continue; }
       const target = rest.slice(0, cut).trim();
       const body = rest.slice(cut + 1).trim();
       const sep = body.indexOf(' => ');
-      if (sep < 0) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
+      if (sep < 0) { malformedLine(id, `malformed EDIT directive for ${id}`); continue; }
       const oldText = body.slice(0, sep).trim();
       const text = body.slice(sep + 4).trim();
-      if (!target || !oldText || !text) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
+      if (!target || !oldText || !text) { malformedLine(id, `malformed EDIT directive for ${id}`); continue; }
       out.push({ id, kind, words, target, oldText, text });
       continue;
     }
-    if (!rest) { console.error(`bank: group learn: empty ${kind} directive for ${id}`); continue; }
+    if (!rest) { malformedLine(id, `empty ${kind} directive for ${id}`); continue; }
     out.push({ id, kind, words, target: '', text: rest });
   }
   return out;
@@ -306,7 +315,7 @@ function applyDirectives({ directives, files, cases, name, bank, at }) {
   const processedIds = new Set();
   const idCounts = new Map();
   for (const d of directives) idCounts.set(d.id, (idCounts.get(d.id) || 0) + 1);
-  const duplicateIds = new Set();
+  const rejectedIds = new Set();
   const saveCase = spec => { plannedCases.push(spec); };
   const fail = (d, reason) => {
     console.error(`bank: group learn: ${reason}`);
@@ -314,10 +323,18 @@ function applyDirectives({ directives, files, cases, name, bank, at }) {
   };
   for (const d of directives) {
     if (idCounts.get(d.id) > 1) {
-      if (!duplicateIds.has(d.id)) {
-        duplicateIds.add(d.id);
+      if (!rejectedIds.has(d.id)) {
+        rejectedIds.add(d.id);
         console.error(`bank: group learn: duplicate directives for ${d.id}; none applied`);
         unsure.push({ text: `not applied: duplicate directives for ${d.id}`, words: d.words });
+      }
+      continue;
+    }
+    if (d.malformed) {
+      if (!rejectedIds.has(d.id)) {
+        rejectedIds.add(d.id);
+        console.error(`bank: group learn: ${d.malformed}; none applied`);
+        unsure.push({ text: `not applied: ${d.malformed}`, words: d.words });
       }
       continue;
     }
@@ -446,11 +463,11 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
   try {
     const snapshotRaw = snapshotInboxRaw(name, bank);
     const { items: inboxItems, malformed } = snapshotInboxItems(name, snapshotRaw);
-    const files = loadFiles(name, bank);
     const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
     if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
       writeCursor(name, bank, { lastRunAt: new Date(resolvedSince).toISOString(), cost: 0 });
     }
+    const files = loadFiles(name, bank);
     const inGroup = buildInGroup(group);
     const messages = reader({ inGroup, sinceMs: resolvedSince, untilMs: untilMs + 1 });
     if (!messages.length && !inboxItems.length) {
@@ -469,7 +486,7 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
       flags.push(...scan.flags);
     }
     const cases = readCases(name, bank);
-    const casesRawBefore = existsSync(casesPath(name, bank)) ? load2(casesPath(name, bank)) : '';
+    const casesRawBefore = existsSync(casesPath(name, bank)) ? readFileSync(casesPath(name, bank), 'utf8') : '';
     let directives = [];
     if (flags.length || inboxItems.length) {
       const sorted = await sortDirectives({ name, bank, group, messages, flags, inboxItems, files, cases, ask });
@@ -502,11 +519,12 @@ export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.
     });
     const allInputProcessed = keptInbox.length === 0 && malformed.length === 0 && unprocessedFlags.length === 0;
     const commit = withGroupWriteLock(name, bank, () => {
+      snapshotInboxRaw(name, bank);
       for (const e of changedFiles) {
         const current = existsSync(e.path) ? load2(e.path) : '';
         if (current !== e.before) return { error: 'file changed during the run; retry' };
       }
-      const casesNow = existsSync(casesPath(name, bank)) ? load2(casesPath(name, bank)) : '';
+      const casesNow = existsSync(casesPath(name, bank)) ? readFileSync(casesPath(name, bank), 'utf8') : '';
       if (casesNow !== casesRawBefore) return { error: 'file changed during the run; retry' };
       for (const e of changedFiles) writeAtomic(e.path, e.text);
       for (const spec of applied.plannedCases) recordCase(name, spec, bank);

@@ -131,10 +131,15 @@ export function readInbox(name, bank = BANK) {
   return out;
 }
 
+function readTextStrict(f, label) {
+  try { return readFileSync(f, 'utf8'); }
+  catch (e) { throw new Error(`bank: ${label} ${f}: ${/** @type {Error} */ (e).message}`); }
+}
+
 export function snapshotInboxRaw(name, bank = BANK) {
   const f = inboxPath(name, bank);
   if (!existsSync(f)) return [];
-  return load2(f).split('\n').filter(l => l !== '');
+  return readTextStrict(f, 'group inbox').split('\n').filter(l => l !== '');
 }
 
 export function clearProcessedInbox(name, rawSnapshot, bank = BANK) {
@@ -142,7 +147,7 @@ export function clearProcessedInbox(name, rawSnapshot, bank = BANK) {
     const f = inboxPath(name, bank);
     const counts = new Map();
     for (const l of rawSnapshot) counts.set(l, (counts.get(l) || 0) + 1);
-    const current = existsSync(f) ? load2(f).split('\n').filter(l => l !== '') : [];
+    const current = snapshotInboxRaw(name, bank);
     const keep = [];
     for (const l of current) {
       const n = counts.get(l) || 0;
@@ -160,7 +165,7 @@ export function readCases(name, bank = BANK) {
   const f = casesPath(name, bank);
   if (!existsSync(f)) return [];
   const out = [];
-  for (const line of load2(f).split('\n')) {
+  for (const line of readTextStrict(f, 'group cases').split('\n')) {
     const s = line.trim();
     if (!s) continue;
     try { out.push(JSON.parse(s)); }
@@ -233,6 +238,7 @@ export function dropLesson(name, text, { bank = BANK, now = Date.now() } = {}) {
   const target = String(text).trim();
   if (!target) return { removed: 0, files: [] };
   return withGroupWriteLock(name, bank, () => {
+    readCases(name, bank);
     const files = [];
     const gp = guidePath(name, bank);
     if (existsSync(gp)) files.push({ path: gp, rel: 'guide.md' });

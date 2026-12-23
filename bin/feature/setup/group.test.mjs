@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { tmp, BASE, SCRIPT } from '../../testkit.mjs';
+import { clearProcessedInbox, recordCase } from '../../entity/group-memory.mjs';
 
 const WORKTREE = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../..'));
 
@@ -320,4 +321,42 @@ test('on removes bank skill links in group repo worktrees and off restores them'
   const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
   assert.equal(off.code, 0, off.err);
   assert.deepEqual(snapshot(base), before);
+});
+
+test('recordCase on unreadable cases file throws and does not overwrite', async t => {
+  const base = tmp('group-cases-');
+  const bank = join(base, 'bank');
+  const dir = join(bank, 'groups', 'cds');
+  mkdirSync(dir, { recursive: true });
+  const casesFile = join(dir, 'cases.jsonl');
+  const old = JSON.stringify({ at: '2026-12-20T00:00:00.000Z', text: 'old', lesson: 'Old.', count: 1, status: 'active' }) + '\n';
+  writeFileSync(casesFile, old);
+  chmodSync(casesFile, 0o000);
+  try {
+    try { readFileSync(casesFile); t.skip('file mode does not deny read'); return; }
+    catch {}
+    assert.throws(() => recordCase('cds', { text: 'new', lesson: 'New.', at: '2026-12-23T00:00:00.000Z' }, bank));
+  } finally {
+    chmodSync(casesFile, 0o644);
+  }
+  assert.equal(readFileSync(casesFile, 'utf8'), old);
+});
+
+test('clearProcessedInbox on unreadable inbox throws and does not overwrite', async t => {
+  const base = tmp('group-inbox-unreadable-');
+  const bank = join(base, 'bank');
+  const dir = join(bank, 'groups', 'cds');
+  mkdirSync(dir, { recursive: true });
+  const inboxFile = join(dir, 'inbox.jsonl');
+  const line = JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'keep me' });
+  writeFileSync(inboxFile, line + '\n');
+  chmodSync(inboxFile, 0o000);
+  try {
+    try { readFileSync(inboxFile); t.skip('file mode does not deny read'); return; }
+    catch {}
+    assert.throws(() => clearProcessedInbox('cds', [line], bank));
+  } finally {
+    chmodSync(inboxFile, 0o644);
+  }
+  assert.equal(readFileSync(inboxFile, 'utf8'), line + '\n');
 });
