@@ -566,3 +566,52 @@ test('readOwnerMessages keeps multiline typed owner messages with marker example
   });
   assert.deepEqual(msgs.map(m => m.msg), [example]);
 });
+
+test('owner starts like "Caveat:" are kept while exact system phrases and orchestration rows are rejected', () => {
+  const ownerStarts = [
+    'Caveat: keep the production deployment read-only.',
+    'This session is being recorded',
+    'Base directory: /tmp',
+    'Generate a short summary',
+  ];
+  for (const s of ownerStarts) assert.equal(isOwnerMessage(s), true, s);
+  const systemStarts = [
+    'This session is being continued from a previous conversation that ran out of context.',
+    'Base directory for this skill: /Users/x/.agents/skills/tdd',
+    'Generate a short git branch name that summarizes the changes',
+  ];
+  for (const s of systemStarts) assert.equal(isOwnerMessage(s), false, s);
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const msgs = filterOwnerMessages([
+    ...ownerStarts.map((msg, i) => ({ ...base, ms: 1000 + i, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg })),
+    ...systemStarts.map((msg, i) => ({ ...base, ms: 2000 + i, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg })),
+    { ...base, ms: 3000, promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', msg: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' },
+  ]);
+  assert.deepEqual(msgs.map(m => m.msg), ownerStarts);
+});
+
+test('readOwnerMessages keeps a typed/human "Caveat:" message and drops exact system phrases and queued orchestration', () => {
+  const base = tmp('owner-msg-caveat-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const owner = 'Caveat: keep the production deployment read-only.';
+  const records = [
+    { type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'This session is being continued from a previous conversation that ran out of context.' } },
+    { type: 'user', timestamp: new Date(now - 80000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'Base directory for this skill: /tmp/skill' } },
+    { type: 'user', timestamp: new Date(now - 70000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'Generate a short git branch name that summarizes the changes' } },
+    { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' } },
+    { type: 'user', timestamp: new Date(now - 30000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: owner } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), [owner]);
+});
