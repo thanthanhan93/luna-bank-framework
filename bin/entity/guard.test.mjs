@@ -240,6 +240,15 @@ test('staleGuardFolders: symlinked scopes and guard folders are skipped and thei
   assert.deepEqual(g.staleGuardFolders(root3, bank3), []);
 });
 
+test('guardDeployState: a bank guard folder path linked to a plain file is reported as differs, not thrown', () => {
+  const root = tmp(), bank = tmp(), file = tmp();
+  put(root, 'guards/global/keep/GUARD.md', decl());
+  put(file, 'plain.txt', 'mine');
+  mkdirSync(join(bank, 'guards', 'global'), { recursive: true });
+  symlinkSync(join(file, 'plain.txt'), join(bank, 'guards', 'global', 'keep'));
+  assert.deepEqual(g.guardDeployState(root, bank).map(r => [r.id, r.state]), [['keep', 'differs']]);
+});
+
 test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {
   const b = tmp();
   mkdirSync(join(b, 'guards/global/g-bad/GUARD.md'), { recursive: true });

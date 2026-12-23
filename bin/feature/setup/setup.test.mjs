@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnProc } from '../../testkit/proc.mjs';
-import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync, rmSync, readdirSync, statSync, cpSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack, ROOT_DIR, SCRIPT } from './setup-helpers.mjs';
 import { putGuard } from '../../testkit.mjs';
@@ -608,4 +608,61 @@ test('setup --dry reports would remove for a stale repo-scope guard and deletes 
   assert.equal(dry.status, 0, dry.stdout + dry.stderr);
   assert.match(dry.stdout, /^would remove <bank>\/guards\/global\/bank-only$/m);
   assert.equal(existsSync(stale), true);
+});
+
+/** @param {string} d @returns {Record<string, string>} */
+const snapshot = d => Object.fromEntries(dirFiles(d).map(f => [f, readFileSync(join(d, f), 'utf8')]));
+
+test('setup refuses to deploy through a symlinked bank guard scope: conflict, exit 1, link and target untouched', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank'), target = tmp(), scope = join(bank, 'guards/global');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  mkdirSync(join(bank, 'guards'), { recursive: true });
+  mkdirSync(join(target, 'host-load-block'));
+  writeFileSync(join(target, 'host-load-block/GUARD.md'), 'mine\n');
+  symlinkSync(target, scope, 'dir');
+  const before = snapshot(target);
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict <bank>\/guards\/global\/host-load-block$/m);
+  assert.match(r.stdout, /^conflict <bank>\/guards\/global\/tool-cap-warn$/m);
+  assert.equal(readlinkSync(scope), target);
+  assert.deepEqual(snapshot(target), before);
+});
+
+test('setup refuses to replace a symlinked bank guard folder: conflict, exit 1, link and target untouched, sibling guards still deploy', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank'), target = tmp(), folder = join(bank, 'guards/global/host-load-block');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  mkdirSync(dirname(folder), { recursive: true });
+  writeFileSync(join(target, 'GUARD.md'), 'mine\n');
+  symlinkSync(target, folder, 'dir');
+  const before = snapshot(target);
+  const env = claudeEnv(home);
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 1, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^conflict <bank>\/guards\/global\/host-load-block$/m);
+  assert.equal(existsSync(join(bank, 'guards/global/tool-cap-warn')), false);
+  const r = run(env, 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict <bank>\/guards\/global\/host-load-block$/m);
+  assert.match(r.stdout, /^created <bank>\/guards\/global\/tool-cap-warn$/m);
+  assert.equal(readlinkSync(folder), target);
+  assert.deepEqual(snapshot(target), before);
+});
+
+test('setup treats a symlinked bank guards root as a conflict even when its copies match, and prunes nothing through it', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const bank = join(home, 'bank'), store = tmp(), target = join(store, 'guards'), root = join(bank, 'guards');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  cpSync(join(ROOT_DIR, 'guards'), target, { recursive: true });
+  putGuard(store, 'global', 'bank-only', { fm: { fact: 'f', parent: 'bug' } });
+  symlinkSync(target, root, 'dir');
+  const before = snapshot(target);
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict <bank>\/guards\/global\/host-load-block$/m);
+  assert.doesNotMatch(r.stdout, /^removed /m);
+  assert.equal(readlinkSync(root), target);
+  assert.deepEqual(snapshot(target), before);
 });

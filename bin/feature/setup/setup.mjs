@@ -16,7 +16,7 @@ import { DEPENDENCY_SKILLS } from '../../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../../entity/agy-hooks.mjs';
-import { guardDeployState, deployGuardFolder, staleGuardFolders } from '../../entity/guard.mjs';
+import { guardDeployState, guardDestLinked, deployGuardFolder, staleGuardFolders } from '../../entity/guard.mjs';
 import { check } from '../bank/check.mjs';
 import { pstackPinStep, pstackStep, pstackSheetsStep } from './setup-pstack.mjs';
 import { botsStep } from './setup-bots.mjs';
@@ -152,6 +152,7 @@ function bankSkeleton() {
 function guardsStep() {
   section('Guards');
   for (const r of guardDeployState(ROOT)) {
+    if (guardDestLinked(r.scope, r.id)) { conflicts++; say('conflict', r.dest); continue; }
     if (r.state === 'same') { say('ok', r.dest); continue; }
     const verb = r.state === 'missing' ? 'create' : 'update';
     if (DRY) { say(`would ${verb}`, r.dest); continue; }
