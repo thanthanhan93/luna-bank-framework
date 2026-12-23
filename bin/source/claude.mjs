@@ -1,8 +1,10 @@
 // Claude Code session source for the log stub: transcript JSONL, subagent transcripts, command markup. Used by: bin/feature/session/log-stub.mjs, bin/feature/session/log-sweep.mjs
 import { readFileSync, readdirSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { cfg } from '../infra/config.mjs';
+import { claudeProjectsDir } from '../infra/roots.mjs';
+
+export { claudeProjectsDir };
 import { memoByStat } from '../infra/fs.mjs';
 
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
@@ -111,8 +113,6 @@ function chunkLines(f, from, size) {
     return buf.toString('utf8', 0, n).split('\n').flatMap(l => { try { const o = JSON.parse(l); return o && typeof o === 'object' ? [o] : []; } catch { return []; } });
   } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
 }
-
-export const claudeProjectsDir = () => join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects');
 
 /** @type {Map<string, { key: string, value: { sid: string | undefined, cwd: string | undefined, lastRecordTs: number } }>} */
 const transcriptInfoCache = new Map();

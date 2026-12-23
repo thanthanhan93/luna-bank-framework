@@ -1,0 +1,525 @@
+// Domain module: nightly group learning (owner messages and inbox -> guide.md and howto updates, cases, me.md proposals, report). Used by: bin/feature/setup/group.mjs.
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { basename, dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { load2, realOrSelf, underDir } from '../../infra/fs.mjs';
+import { repoRoot } from '../../infra/git.mjs';
+import { today } from '../../infra/time.mjs';
+import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
+import { readGroups, readCases, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox } from '../../entity/group-memory.mjs';
+import { readOwnerMessages } from '../../source/owner-messages.mjs';
+
+const LEARN_USAGE = 'usage: bank group learn [--group <name>] [--dry] [--since <iso|Nd|Nh>] [--now <iso>]';
+const HOWTO_RE = /^[a-z0-9]+(-[a-z0-9]+)*\.md$/;
+
+const clipText = (s, n = 300) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+const stripDash = s => String(s ?? '').trim().replace(/^-\s+/, '').trim();
+const sameLine = (a, b) => { const x = stripDash(a), y = stripDash(b); return x !== '' && x === y; };
+const hasLine = (text, line) => String(text).split('\n').some(l => sameLine(l, line));
+const appendLine = (text, line) => {
+  const body = String(text).replace(/\n+$/, '');
+  const entry = `- ${stripDash(line)}`;
+  return body ? `${body}\n${entry}\n` : `${entry}\n`;
+};
+const replaceLine = (oldLine, newLine) => {
+  const lead = (oldLine.match(/^\s*/) || [''])[0];
+  const dash = /^\s*-\s+/.test(oldLine) ? '- ' : '';
+  return `${lead}${dash}${newLine}`;
+};
+const findLineIndex = (lines, target) => {
+  const want = stripDash(target);
+  if (!want) return -1;
+  return lines.findIndex(l => stripDash(l) === want);
+};
+
+export function askClaude({ model, system, input }) {
+  const cwd = mkdtempSync(join(tmpdir(), 'bank-group-ask-'));
+  try {
+    const env = {};
+    for (const [k, v] of Object.entries(process.env)) {
+      if (k === 'CLAUDE_CONFIG_DIR') { env[k] = v; continue; }
+      if (/^(ORCA|BANK|CLAUDE)/.test(k)) continue;
+      env[k] = v;
+    }
+    const r = spawnSync('claude', ['-p', '--model', model, '--setting-sources', '', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json', '--system-prompt', system], { cwd, env, input, encoding: 'utf8', maxBuffer: 1 << 26, timeout: cfg('group_memory.learn_timeout_ms') });
+    if (r.error) throw new Error(`claude -p failed: ${r.error.message}`);
+    if (r.status !== 0) throw new Error(`claude -p exit ${r.status}: ${clipText(r.stderr || r.stdout)}`);
+    let j;
+    try { j = JSON.parse(r.stdout); }
+    catch (e) { throw new Error(`claude -p invalid JSON: ${clipText(r.stdout)} (${/** @type {Error} */ (e).message})`); }
+    if (j?.is_error) throw new Error(`claude -p error: ${clipText(j.result ?? r.stdout)}`);
+    return { text: String(j?.result ?? ''), cost: Number(j?.total_cost_usd) || 0 };
+  } finally {
+    try { rmSync(cwd, { recursive: true, force: true }); }
+    catch (e) { console.error(`bank: group learn: rm ${cwd}: ${/** @type {Error} */ (e).message}`); }
+  }
+}
+
+function buildInGroup(group) {
+  const repos = group.repos.map(r => realOrSelf(resolve(r)));
+  const bots = group.bots.map(b => realOrSelf(resolve(b)));
+  return cwd => {
+    if (!cwd) return false;
+    const c = realOrSelf(String(cwd));
+    const main = repoRoot(c);
+    const mc = main ? realOrSelf(main) : '';
+    if (repos.some(r => underDir(c, r) || (mc !== '' && mc === r))) return true;
+    return bots.some(b => underDir(c, b));
+  };
+}
+
+function makeRepoLabel(group) {
+  const bots = group.bots.map(b => realOrSelf(resolve(b)));
+  return cwd => {
+    const c = realOrSelf(String(cwd || ''));
+    if (bots.some(b => underDir(c, b))) return 'bot';
+    return basename(c) || 'bot';
+  };
+}
+
+const cursorPath = (name, bank) => join(cacheRoot(bank), 'group-learn', `${name}.json`);
+
+function cursorSince(name, bank, nowMs) {
+  const f = cursorPath(name, bank);
+  if (existsSync(f)) {
+    try {
+      const j = JSON.parse(readFileSync(f, 'utf8'));
+      const t = Date.parse(j?.lastRunAt);
+      if (Number.isFinite(t)) return t;
+      console.error(`bank: group learn: cursor ${f}: invalid lastRunAt`);
+    } catch (e) { console.error(`bank: group learn: cursor ${f}: ${/** @type {Error} */ (e).message}`); }
+  }
+  return nowMs - cfg('group_memory.first_run_window_ms');
+}
+
+function writeCursor(name, bank, data) {
+  initCacheDir(bank);
+  const f = cursorPath(name, bank);
+  mkdirSync(dirname(f), { recursive: true });
+  const tmp = `${f}.tmp-${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(data) + '\n');
+  renameSync(tmp, f);
+}
+
+function snapshotInboxItems(name, raw) {
+  const items = [];
+  raw.forEach((line, idx) => {
+    let o;
+    try { o = JSON.parse(line); }
+    catch (e) { console.error(`bank: group learn: inbox ${name} line ${idx + 1}: ${/** @type {Error} */ (e).message}`); return; }
+    if (o && typeof o === 'object' && typeof o.text === 'string') {
+      items.push({ id: `i${items.length + 1}`, at: typeof o.at === 'string' ? o.at : '', text: o.text });
+    } else console.error(`bank: group learn: inbox ${name} line ${idx + 1}: malformed entry`);
+  });
+  return items;
+}
+
+function loadFiles(name, bank) {
+  const files = new Map();
+  const gp = guidePath(name, bank);
+  const gText = existsSync(gp) ? load2(gp) : '';
+  files.set('guide', { target: 'guide', path: gp, label: 'guide.md', before: gText, text: gText });
+  const hd = howtoDir(name, bank);
+  if (!existsSync(hd)) return files;
+  let names;
+  try { names = readdirSync(hd).filter(f => f.endsWith('.md')).sort(); }
+  catch (e) { console.error(`bank: group learn: ${hd}: ${/** @type {Error} */ (e).message}`); return files; }
+  for (const f of names) {
+    const p = join(hd, f);
+    const txt = load2(p);
+    files.set(`howto:${f}`, { target: `howto:${f}`, path: p, label: `howto/${f}`, before: txt, text: txt });
+  }
+  return files;
+}
+
+const SCAN_SYS = [
+  'You read lines a coding agent overheard from the owner of a repo, each with the assistant reply just before it.',
+  'Judge every line on its own.',
+  'Flag a line only when the owner corrects the agent, states a constraint, gives a recommendation, or repeats a point.',
+  'For each flagged line output exactly: <n> | <owner words> | <narrowest lesson>',
+  'Output only those lines, or NONE.',
+].join('\n');
+
+async function scanMessages({ messages, group, ask }) {
+  const repoLabel = makeRepoLabel(group);
+  const flags = [];
+  const seen = new Set();
+  let cost = 0;
+  for (let i = 0; i < messages.length; i += 40) {
+    const batch = messages.slice(i, i + 40);
+    const input = batch.map(m => JSON.stringify({ n: m.n, repo: repoLabel(m.cwd), before: m.before, msg: m.msg })).join('\n');
+    const res = await ask({ model: cfg('group_memory.learn_scan_model'), system: SCAN_SYS, input });
+    cost += Number(res?.cost) || 0;
+    const known = new Set(batch.map(m => m.n));
+    for (const raw of String(res?.text ?? '').split('\n')) {
+      const line = raw.trim();
+      if (!line || /^NONE$/i.test(line)) continue;
+      const m = /^(\d+)\s*\|\s*(.*?)\s*\|\s*(.*)$/.exec(line);
+      if (!m) continue;
+      const n = Number(m[1]);
+      if (!known.has(n) || seen.has(n)) continue;
+      const lesson = m[3].trim();
+      if (!lesson) continue;
+      seen.add(n);
+      flags.push({ n, words: m[2].trim(), lesson });
+    }
+  }
+  return { flags, cost };
+}
+
+function sortSystem(name, max) {
+  return [
+    `You maintain the notebook for group ${name} used by a coding agent: guide.md (always loaded) and howto/<file>.md (read on demand).`,
+    `Keep guide.md under ${max} characters: move topic-only lines to howto/<file>.md and leave a pointer line \`- When <situation>, read ~/bank/groups/${name}/howto/<file> first.\``,
+    'A new line overrules a conflicting old line; never soften a line.',
+    'Use the narrowest wording that keeps exact names, paths and ids.',
+    'Never propose a dropped line again.',
+    'me.md proposals only; the owner applies them.',
+    'Output EXACTLY one directive per input line, in the order of the input lines, using only these forms:',
+    'n | ADD | guide | <line>',
+    'n | ADD | howto:<kebab-name>.md | <line>',
+    'n | EDIT | guide | <old line> => <new line>',
+    'n | EDIT | howto:<file>.md | <old line> => <new line>',
+    'n | DELETE | guide | <line>',
+    'n | DELETE | howto:<file>.md | <line>',
+    'n | REPEAT | <existing line or lesson>',
+    'n | ME | <line to propose for me.md>',
+    'n | UNSURE | <text the words do not settle>',
+    'n | DROP',
+  ].join('\n');
+}
+
+function parseDirectives(text, messages, inboxItems) {
+  const byN = new Map(messages.map(m => [m.n, m]));
+  const byI = new Map(inboxItems.map(it => [it.id, it]));
+  const resolve = id => {
+    if (/^i\d+$/.test(id)) {
+      const it = byI.get(id);
+      return it ? it.text : null;
+    }
+    const m = byN.get(Number(id));
+    return m ? m.msg : null;
+  };
+  const out = [];
+  for (const raw of String(text ?? '').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = /^([^\s|]+)\s*\|\s*(ADD|EDIT|DELETE|REPEAT|ME|UNSURE|DROP)\b\s*(?:\|\s*([\s\S]*))?$/.exec(line);
+    if (!m) { console.error(`bank: group learn: unknown directive: ${clipText(line)}`); continue; }
+    const id = m[1], kind = m[2], rest = (m[3] ?? '').trim();
+    const words = resolve(id);
+    if (words === null) { console.error(`bank: group learn: directive for unknown line ${id}`); continue; }
+    if (kind === 'DROP') { out.push({ id, kind, words, target: '', text: '' }); continue; }
+    if (kind === 'ADD' || kind === 'DELETE') {
+      const cut = rest.indexOf('|');
+      if (cut < 0) { console.error(`bank: group learn: malformed ${kind} directive for ${id}`); continue; }
+      out.push({ id, kind, words, target: rest.slice(0, cut).trim(), text: rest.slice(cut + 1).trim() });
+      continue;
+    }
+    if (kind === 'EDIT') {
+      const cut = rest.indexOf('|');
+      if (cut < 0) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
+      const target = rest.slice(0, cut).trim();
+      const body = rest.slice(cut + 1).trim();
+      const sep = body.indexOf(' => ');
+      if (sep < 0) { console.error(`bank: group learn: malformed EDIT directive for ${id}`); continue; }
+      out.push({ id, kind, words, target, oldText: body.slice(0, sep).trim(), text: body.slice(sep + 4).trim() });
+      continue;
+    }
+    out.push({ id, kind, words, target: '', text: rest });
+  }
+  return out;
+}
+
+async function sortDirectives({ name, bank, group, messages, flags, inboxItems, files, cases, ask }) {
+  const byN = new Map(messages.map(m => [m.n, m]));
+  const repoLabel = makeRepoLabel(group);
+  const howtoBlocks = [...files.values()].filter(e => e.target !== 'guide').map(e => `# ${e.label}\n${e.text.trim() || '(empty)'}`);
+  const droppedLines = [];
+  const droppedSeen = new Set();
+  for (const c of cases) {
+    if (!c || c.status !== 'dropped') continue;
+    for (const field of [c.lesson, c.text]) {
+      if (typeof field !== 'string' || !field.trim()) continue;
+      const key = field.trim();
+      if (droppedSeen.has(key)) continue;
+      droppedSeen.add(key);
+      droppedLines.push(key);
+    }
+  }
+  const flaggedBlocks = flags.map(f => {
+    const msg = byN.get(f.n) || {};
+    return `${f.n} | ${f.words} | ${f.lesson} | ${repoLabel(msg.cwd)} | ${msg.d || ''}`;
+  });
+  const inboxBlocks = inboxItems.map(it => `${it.id} | ${it.text} | ${it.text} | ${name} | ${it.at}`);
+  const sections = [`# guide.md\n${files.get('guide').text.trim() || '(empty)'}`];
+  if (howtoBlocks.length) sections.push(`# howto files\n${howtoBlocks.join('\n\n')}`);
+  sections.push(`# dropped lines (never propose again)\n${droppedLines.length ? droppedLines.map(l => `- ${l}`).join('\n') : '(none)'}`);
+  sections.push(`# flagged lines (n | owner words | lesson | repo | date)\n${flaggedBlocks.length ? flaggedBlocks.join('\n') : '(none)'}`);
+  sections.push(`# inbox lines (id | text | text | group | at)\n${inboxBlocks.length ? inboxBlocks.join('\n') : '(none)'}`);
+  const max = cfg('group_memory.guide_max_chars');
+  const res = await ask({ model: cfg('group_memory.learn_sort_model'), system: sortSystem(name, max), input: sections.join('\n\n') });
+  return { directives: parseDirectives(res?.text, messages, inboxItems), cost: Number(res?.cost) || 0 };
+}
+
+function loadTarget(files, name, bank, target) {
+  if (files.has(target)) return files.get(target);
+  let path, label;
+  if (target === 'guide') { path = guidePath(name, bank); label = 'guide.md'; }
+  else if (target.startsWith('howto:')) {
+    const file = target.slice('howto:'.length);
+    if (!HOWTO_RE.test(file)) { console.error(`bank: group learn: invalid howto file ${clipText(file, 80)}`); return null; }
+    path = join(howtoDir(name, bank), file);
+    label = `howto/${file}`;
+  } else { console.error(`bank: group learn: unknown target ${clipText(target, 80)}`); return null; }
+  const before = existsSync(path) ? load2(path) : '';
+  const entry = { target, path, label, before, text: before };
+  files.set(target, entry);
+  return entry;
+}
+
+function applyDirectives({ directives, files, cases, name, bank, dry, at }) {
+  const changes = [];
+  const meProposals = [];
+  const unsure = [];
+  const unsureBy = new Map();
+  const saveCase = spec => { if (!dry) recordCase(name, spec, bank); };
+  for (const d of directives) {
+    if (d.kind === 'DROP') continue;
+    if (d.kind === 'UNSURE') { unsure.push({ text: d.text, words: d.words }); unsureBy.set(d.id, d.text); continue; }
+    if (d.kind === 'REPEAT') { saveCase({ text: d.words, lesson: d.text, at }); continue; }
+    if (d.kind === 'ME') {
+      const line = redactText(d.text).trim();
+      if (!line) continue;
+      meProposals.push({ line, words: d.words });
+      saveCase({ text: d.words, lesson: line, at });
+      continue;
+    }
+    const entry = loadTarget(files, name, bank, d.target);
+    if (!entry) continue;
+    if (d.kind === 'ADD') {
+      const rawText = String(d.text ?? '').trim();
+      if (!rawText) continue;
+      const line = redactText(rawText).trim();
+      if (isDroppedLine(cases, line) || isDroppedLine(cases, rawText)) {
+        console.error(`bank: group learn: skipped dropped line for ${d.id}`);
+        unsure.push({ text: 'skipped dropped line', words: d.words });
+        continue;
+      }
+      if (hasLine(entry.text, line)) { saveCase({ text: d.words, lesson: stripDash(line), at }); continue; }
+      entry.text = appendLine(entry.text, line);
+      changes.push({ id: d.id, file: entry.label, before: '(none)', after: `- ${stripDash(line)}`, words: d.words });
+      saveCase({ text: d.words, lesson: stripDash(line), at });
+      continue;
+    }
+    if (d.kind === 'EDIT') {
+      const oldRaw = String(d.oldText ?? '').trim();
+      const newRaw = String(d.text ?? '').trim();
+      const newLine = stripDash(redactText(newRaw)).trim();
+      if (!oldRaw || !newLine) continue;
+      if (isDroppedLine(cases, newLine) || isDroppedLine(cases, oldRaw)) {
+        console.error(`bank: group learn: skipped dropped line for ${d.id}`);
+        unsure.push({ text: 'skipped dropped line', words: d.words });
+        continue;
+      }
+      const lines = entry.text.split('\n');
+      const idx = findLineIndex(lines, oldRaw);
+      if (idx < 0) { console.error(`bank: group learn: line not found for edit in ${entry.label}: ${clipText(oldRaw, 120)}`); continue; }
+      const oldLine = lines[idx];
+      const replaced = replaceLine(oldLine, newLine);
+      lines[idx] = replaced;
+      entry.text = lines.join('\n');
+      changes.push({ id: d.id, file: entry.label, before: oldLine, after: replaced, words: d.words });
+      saveCase({ text: d.words, lesson: newLine, at });
+      continue;
+    }
+    if (d.kind === 'DELETE') {
+      const rawText = String(d.text ?? '').trim();
+      if (!rawText) continue;
+      const lines = entry.text.split('\n');
+      const idx = findLineIndex(lines, rawText);
+      if (idx < 0) { console.error(`bank: group learn: line not found for delete in ${entry.label}: ${clipText(rawText, 120)}`); continue; }
+      const removed = lines[idx];
+      lines.splice(idx, 1);
+      entry.text = lines.join('\n');
+      changes.push({ id: d.id, file: entry.label, before: removed, after: '(removed)', words: d.words });
+      saveCase({ text: d.words, lesson: stripDash(rawText), at });
+    }
+  }
+  return { changes, meProposals, unsure, unsureBy };
+}
+
+function diffLines(before, after) {
+  const toLines = t => (t === '' ? [] : String(t).replace(/\n$/, '').split('\n'));
+  const a = toLines(before), b = toLines(after);
+  const bCount = new Map();
+  for (const l of b) bCount.set(l, (bCount.get(l) || 0) + 1);
+  const removed = [];
+  for (const l of a) {
+    const c = bCount.get(l) || 0;
+    if (c > 0) bCount.set(l, c - 1);
+    else removed.push(l);
+  }
+  const aCount = new Map();
+  for (const l of a) aCount.set(l, (aCount.get(l) || 0) + 1);
+  const added = [];
+  for (const l of b) {
+    const c = aCount.get(l) || 0;
+    if (c > 0) aCount.set(l, c - 1);
+    else added.push(l);
+  }
+  return [...removed.map(l => `- ${l}\n`), ...added.map(l => `+ ${l}\n`)].join('');
+}
+
+function writeAtomic(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, path);
+}
+
+function buildReport({ name, untilMs, files, changes, meProposals, unsure, unsureBy }) {
+  if (!changes.length && !meProposals.length && !unsure.length) return `${name}: Nothing changed.`;
+  const lines = [`# Learning report ${name} ${today(new Date(untilMs))}`];
+  for (const ch of changes) {
+    lines.push(`- ${ch.file}`);
+    lines.push(`  - before: ${oneLine(ch.before || '(none)')}`);
+    lines.push(`    after: ${oneLine(ch.after || '(none)')}`);
+    lines.push(`    owner words: "${oneLine(redactText(ch.words))}"`);
+    lines.push(`    unsure: ${unsureBy.has(ch.id) ? oneLine(unsureBy.get(ch.id)) : 'none'}`);
+  }
+  for (const p of meProposals) lines.push(`- me.md proposal (not applied): ${oneLine(p.line)} (owner words: "${oneLine(redactText(p.words))}")`);
+  for (const u of unsure) lines.push(`- unsure: ${oneLine(u.text)} (owner words: "${oneLine(redactText(u.words))}")`);
+  const finalGuide = files.get('guide').text;
+  const max = cfg('group_memory.guide_max_chars');
+  if (finalGuide.length > max) lines.push(`- note: guide.md is ${finalGuide.length} characters (over ${max})`);
+  return lines.join('\n');
+}
+
+export async function learnGroup({ name, bank = BANK, dry = false, nowMs = Date.now(), sinceMs, ask = askClaude, reader = readOwnerMessages } = {}) {
+  const group = readGroups(bank).find(g => g.name === name);
+  if (!group) throw new Error(`group ${name} not found`);
+  const untilMs = nowMs;
+  const at = new Date(untilMs).toISOString();
+  let cost = 0;
+  try {
+    const snapshotRaw = snapshotInboxRaw(name, bank);
+    const inboxItems = snapshotInboxItems(name, snapshotRaw);
+    const resolvedSince = sinceMs === undefined ? cursorSince(name, bank, nowMs) : sinceMs;
+    const inGroup = buildInGroup(group);
+    const messages = reader({ inGroup, sinceMs: resolvedSince, untilMs: untilMs + 1 });
+    if (!messages.length && !inboxItems.length) {
+      if (!dry) {
+        if (snapshotRaw.length) clearProcessedInbox(name, snapshotRaw, bank);
+        writeCursor(name, bank, { lastRunAt: at, cost: 0 });
+      }
+      return { group: name, report: `${name}: Nothing changed.`, diff: '', cost: 0, changed: [], meProposals: [], unsure: [] };
+    }
+    const flags = [];
+    if (messages.length) {
+      const scan = await scanMessages({ messages, group, ask });
+      cost += scan.cost;
+      flags.push(...scan.flags);
+    }
+    const files = loadFiles(name, bank);
+    const cases = readCases(name, bank);
+    let directives = [];
+    if (flags.length || inboxItems.length) {
+      const sorted = await sortDirectives({ name, bank, group, messages, flags, inboxItems, files, cases, ask });
+      cost += sorted.cost;
+      directives = sorted.directives;
+    }
+    const applied = applyDirectives({ directives, files, cases, name, bank, dry, at });
+    const changedFiles = [...files.values()].filter(e => e.text !== e.before);
+    const diff = changedFiles.map(e => `--- ${e.label}\n${diffLines(e.before, e.text)}`).join('');
+    const report = buildReport({ name, untilMs, files, changes: applied.changes, meProposals: applied.meProposals, unsure: applied.unsure, unsureBy: applied.unsureBy });
+    const result = {
+      group: name, report, diff, cost,
+      changed: changedFiles.map(e => e.label),
+      meProposals: applied.meProposals,
+      unsure: applied.unsure,
+    };
+    if (dry) return result;
+    for (const e of changedFiles) writeAtomic(e.path, e.text);
+    if (snapshotRaw.length) clearProcessedInbox(name, snapshotRaw, bank);
+    writeCursor(name, bank, { lastRunAt: at, cost });
+    return result;
+  } catch (e) {
+    console.error(`bank: group learn: ${name}: ${/** @type {Error} */ (e).message}`);
+    return { group: name, report: '', diff: '', cost, changed: [], meProposals: [], unsure: [], error: /** @type {Error} */ (e).message };
+  }
+}
+
+function parseSince(value, nowMs) {
+  let m = /^(\d+)d$/.exec(value);
+  if (m) return nowMs - Number(m[1]) * 86400000;
+  m = /^(\d+)h$/.exec(value);
+  if (m) return nowMs - Number(m[1]) * 3600000;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t : null;
+}
+
+function parseLearnArgs(args) {
+  const o = { group: '', dry: false, since: undefined, nowMs: undefined };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--dry') o.dry = true;
+    else if (a === '--group') {
+      if (i + 1 >= args.length) return { error: 'bank: group learn: --group needs a name' };
+      o.group = args[++i];
+    } else if (a === '--since') {
+      if (i + 1 >= args.length) return { error: 'bank: group learn: --since needs a value' };
+      o.since = args[++i];
+    } else if (a === '--now') {
+      if (i + 1 >= args.length) return { error: 'bank: group learn: --now needs an ISO time' };
+      const t = Date.parse(args[++i]);
+      if (!Number.isFinite(t)) return { error: 'bank: group learn: invalid --now' };
+      o.nowMs = t;
+    } else return { error: `bank: group learn: unknown argument ${a}` };
+  }
+  return o;
+}
+
+export async function runLearn(args = [], { bank = BANK, ask, out = s => process.stdout.write(s) } = {}) {
+  const opts = parseLearnArgs(args);
+  if (opts.error) { console.error(`${opts.error}\n${LEARN_USAGE}`); return 2; }
+  const groups = readGroups(bank);
+  let names;
+  if (opts.group) {
+    if (!groups.some(g => g.name === opts.group)) { console.error(`bank: group learn: unknown group ${opts.group}`); return 2; }
+    names = [opts.group];
+  } else names = groups.map(g => g.name).sort();
+  const nowMs = opts.nowMs ?? Date.now();
+  let sinceMs;
+  if (opts.since !== undefined) {
+    const parsed = parseSince(opts.since, nowMs);
+    if (parsed === null) { console.error(`bank: group learn: invalid --since ${opts.since}\n${LEARN_USAGE}`); return 2; }
+    sinceMs = parsed;
+  }
+  let code = 0;
+  for (const name of names) {
+    out(`# Group ${name}\n`);
+    let res;
+    try {
+      res = await learnGroup({ name, bank, dry: opts.dry, nowMs, sinceMs, ask });
+    } catch (e) {
+      console.error(`bank: group learn: ${name}: ${/** @type {Error} */ (e).message}`);
+      out(`${name}: error: ${/** @type {Error} */ (e).message}\n`);
+      code = 1;
+      continue;
+    }
+    if (res.error) {
+      out(`${name}: error: ${res.error}\n`);
+      code = 1;
+      continue;
+    }
+    if (opts.dry && res.diff) out(res.diff.endsWith('\n') ? res.diff : `${res.diff}\n`);
+    out(res.report.endsWith('\n') ? res.report : `${res.report}\n`);
+    out(`Cost: $${res.cost.toFixed(4)}\n`);
+  }
+  return code;
+}

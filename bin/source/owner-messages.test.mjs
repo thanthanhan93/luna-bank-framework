@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from '../testkit.mjs';
+import { ownWords, isOwnerMessage, filterOwnerMessages, readOwnerMessages } from './owner-messages.mjs';
+
+test('ownWords strips Orca notes and keeps the owner words after them', () => {
+  assert.equal(ownWords('[Orca: handoff from x]\nplease fix Y'), 'please fix Y');
+  assert.equal(ownWords('[Orca: msg from bot] do Z'), 'do Z');
+  assert.equal(ownWords('[Orca: only a note]'), '');
+  assert.equal(ownWords('prefix [Orca: note] suffix'), 'prefix  suffix');
+  assert.equal(ownWords('keep this <system-reminder>noise</system-reminder> out'), 'keep this  out');
+  assert.equal(ownWords('Original human instruction (from x):\nthe real request'), 'the real request');
+});
+
+test('bot mail and templates are not owner messages', () => {
+  assert.equal(isOwnerMessage('[Orca: note only]'), false);
+  assert.equal(isOwnerMessage('[Request from bot]\nplease do x'), false);
+  assert.equal(isOwnerMessage('From: ORCA_abc\nhello'), false);
+  assert.equal(isOwnerMessage('worker_done id=1'), false);
+  assert.equal(isOwnerMessage('TASK_ID=3 do the thing'), false);
+  assert.equal(isOwnerMessage('You have 1 orchestration message'), false);
+  assert.equal(isOwnerMessage('Read ~/bank/x.md and follow it'), false);
+  assert.equal(isOwnerMessage('fix the flaky test please'), true);
+  assert.equal(isOwnerMessage('[Orca: msg from bot]\nowner fix this'), true);
+});
+
+test('same long opening across three sessions is dropped as template; two are kept', () => {
+  const opener = 'Please always check the deployment pipeline status before you open any pull request for our team';
+  assert.ok(opener.length >= 80);
+  const row = (sid, ms, msg) => ({ ms, cli: 'claude', sid, cwd: '/r', before: '', msg });
+  const three = filterOwnerMessages([
+    row('a', 1000, `${opener} one`),
+    row('b', 2000, `${opener} two`),
+    row('c', 3000, `${opener} three`),
+  ]);
+  assert.equal(three.length, 0);
+  const two = filterOwnerMessages([
+    row('a', 1000, `${opener} one`),
+    row('b', 2000, `${opener} two`),
+  ]);
+  assert.equal(two.length, 2);
+  assert.deepEqual(two.map(m => m.n), [1, 2]);
+  assert.equal(two[0].msg, `${opener} one`);
+  const short = filterOwnerMessages([row('a', 1000, 'do X'), row('b', 1000, 'do X')]);
+  assert.equal(short.length, 1);
+  assert.equal(short[0].msg, 'do X');
+});
+
+test('readOwnerMessages reads owner words from a Claude transcript', () => {
+  const base = tmp('owner-msg-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const records = [
+    { type: 'assistant', timestamp: new Date(now - 120000).toISOString(), cwd: '/repo', message: { content: 'assistant says hi' } },
+    { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', message: { content: '[Orca: msg from bot]\nowner fix this' } },
+  ];
+  writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const msgs = readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: 0,
+    untilMs: Date.now() + 864e5,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'none.db'),
+    agyDirPath: join(base, 'agy'),
+  });
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].msg, 'owner fix this');
+  assert.equal(msgs[0].before, 'assistant says hi');
+  assert.equal(msgs[0].cli, 'claude');
+});

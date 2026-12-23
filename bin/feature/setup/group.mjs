@@ -2,6 +2,7 @@
 import { BANK, HOME, ROOT } from '../../infra/roots.mjs';
 import { resolveGroup, appendInbox, dropLesson } from '../../entity/group-memory.mjs';
 import { groupOn, groupOff, groupStatus } from './group-switch.mjs';
+import { runLearn } from './group-learn.mjs';
 
 const USAGE = 'usage: bank group <on|off|status|inbox <text...>|drop <text...>|learn [--group <name>] [--dry] [--since <iso|Nd>] [--now <iso>]>';
 
@@ -56,10 +57,7 @@ export async function groupMain(args = []) {
     }
     return 0;
   }
-  if (sub === 'learn') {
-    console.error('bank: group learn is added in the next change');
-    return 2;
-  }
+  if (sub === 'learn') return await runLearn(rest);
   console.error(USAGE);
   return 2;
 }

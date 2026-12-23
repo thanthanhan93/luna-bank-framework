@@ -1,0 +1,161 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from '../../testkit.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { appendInbox, dropLesson } from '../../entity/group-memory.mjs';
+import { learnGroup } from './group-learn.mjs';
+
+const scanModel = cfg('group_memory.learn_scan_model');
+
+function setup() {
+  const base = tmp('group-learn-');
+  const bank = join(base, 'bank');
+  const repo = join(base, 'repo');
+  const dir = join(bank, 'groups', 'cds');
+  mkdirSync(repo, { recursive: true });
+  mkdirSync(join(dir, 'howto'), { recursive: true });
+  writeFileSync(join(dir, 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(dir, 'guide.md'), '# Guide\n\n- Run the smoke test before opening a PR.\n');
+  writeFileSync(join(dir, 'cases.jsonl'), '');
+  writeFileSync(join(dir, 'inbox.jsonl'), '');
+  return { base, bank, repo, dir };
+}
+
+const msg = (repo, text) => ({ n: 1, ms: 1000, d: '2026-12-23T00:00', cli: 'claude', cwd: repo, before: '', msg: text });
+
+test('lines added during the run survive and processed lines clear', async () => {
+  const { bank, dir } = setup();
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  writeFileSync(join(dir, 'inbox.jsonl'), [
+    JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'check the smoke test first' }),
+    JSON.stringify({ at: '2026-12-23T19:10:00.000Z', text: 'keep replies short' }),
+  ].join('\n') + '\n');
+  const requests = [];
+  const ask = async req => {
+    requests.push(req);
+    if (requests.length === 1) appendInbox('cds', 'added during the run', { bank, now: nowMs });
+    return {
+      text: [
+        'i1 | ADD | guide | When the owner says ship, run the smoke test first.',
+        'i2 | ME | Keep replies short.',
+      ].join('\n'),
+      cost: 0.25,
+    };
+  };
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs, sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res.error, undefined);
+  assert.equal(requests.length, 1);
+  const inbox = readFileSync(join(dir, 'inbox.jsonl'), 'utf8').split('\n').filter(Boolean);
+  assert.equal(inbox.length, 1);
+  assert.equal(JSON.parse(inbox[0]).text, 'added during the run');
+  const cursor = JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8'));
+  assert.equal(cursor.lastRunAt, new Date(nowMs).toISOString());
+  assert.equal(cursor.cost, 0.25);
+  assert.equal(res.cost, 0.25);
+  assert.match(res.report, /When the owner says ship, run the smoke test first\./);
+  assert.match(res.report, /owner words: "check the smoke test first"/);
+  const cases = readFileSync(join(dir, 'cases.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.ok(cases.some(c => c.text === 'check the smoke test first'));
+  const guide = readFileSync(join(dir, 'guide.md'), 'utf8');
+  assert.match(guide, /- When the owner says ship, run the smoke test first\./);
+});
+
+test('dropped lesson stays out after another run', async () => {
+  const { bank, dir, repo } = setup();
+  const guideFile = join(dir, 'guide.md');
+  const casesFile = join(dir, 'cases.jsonl');
+  writeFileSync(guideFile, '# Guide\n\n- Unrelated line stays.\n');
+  writeFileSync(casesFile, JSON.stringify({
+    at: '2026-12-20T00:00:00.000Z',
+    text: 'When X, do Y.',
+    lesson: '- When X, do Y.',
+    count: 1,
+    status: 'dropped',
+    droppedAt: '2026-12-20T00:00:00.000Z',
+  }) + '\n');
+  const askFor = (words, lesson) => async req => {
+    if (req.model === scanModel) return { text: `1 | ${words} | ${lesson}`, cost: 0.1 };
+    return { text: `1 | ADD | guide | ${lesson}`, cost: 0.1 };
+  };
+  const run = (nowMs, text) => learnGroup({
+    name: 'cds', bank, dry: false, nowMs, sinceMs: 0,
+    ask: askFor(text, 'When X, do Y.'),
+    reader: () => [msg(repo, text)],
+  });
+  const res1 = await run(Date.parse('2026-12-23T20:00:00.000Z'), 'always do Y when X');
+  assert.ok(!readFileSync(guideFile, 'utf8').includes('When X, do Y.'));
+  assert.match(res1.report, /Nothing changed|skipped dropped line/);
+  const res2 = await run(Date.parse('2026-12-24T20:00:00.000Z'), 'remember to do Y for X');
+  assert.ok(!readFileSync(guideFile, 'utf8').includes('When X, do Y.'));
+  assert.match(res2.report, /Nothing changed|skipped dropped line/);
+  assert.match(readFileSync(guideFile, 'utf8'), /Unrelated line stays\./);
+
+  const lesson = 'When Z, run the build.';
+  writeFileSync(guideFile, `# Guide\n\n- ${lesson}\n- Unrelated line stays.\n`);
+  const drop = dropLesson('cds', lesson, { bank, now: Date.parse('2026-12-25T20:00:00.000Z') });
+  assert.equal(drop.removed, 1);
+  assert.ok(!readFileSync(guideFile, 'utf8').includes(lesson));
+  const res3 = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-25T20:00:00.000Z'), sinceMs: 0,
+    ask: askFor('always run the build for Z', lesson),
+    reader: () => [msg(repo, 'always run the build for Z')],
+  });
+  assert.ok(!readFileSync(guideFile, 'utf8').includes(lesson));
+  assert.match(res3.report, /skipped dropped line/);
+});
+
+test('planted fake key does not reach cases.jsonl', async () => {
+  const { bank, dir, repo } = setup();
+  const key = 'AKIAABCDEFGHIJKLMNOP';
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: `saw ${key} today` }) + '\n');
+  const ask = async req => {
+    if (req.model === scanModel) return { text: `1 | never print ${key} | Never print ${key} in output`, cost: 0.1 };
+    return { text: `1 | ADD | guide | Never print ${key} in output`, cost: 0.1 };
+  };
+  const res = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0,
+    ask,
+    reader: () => [msg(repo, `never print ${key} in output`)],
+  });
+  assert.equal(res.error, undefined);
+  const guide = readFileSync(join(dir, 'guide.md'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.jsonl'), 'utf8');
+  assert.ok(!guide.includes(key));
+  assert.ok(guide.includes('[redacted]'));
+  assert.ok(!cases.includes(key));
+  assert.ok(cases.includes('[redacted]'));
+  assert.ok(!res.report.includes(key));
+});
+
+test('dry run writes nothing and reports diff, before/after and cost', async () => {
+  const { bank, dir } = setup();
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'do the thing' }) + '\n');
+  const guideBefore = readFileSync(join(dir, 'guide.md'), 'utf8');
+  const inboxBefore = readFileSync(join(dir, 'inbox.jsonl'), 'utf8');
+  const casesBefore = readFileSync(join(dir, 'cases.jsonl'), 'utf8');
+  const ask = async () => ({ text: 'i1 | ADD | guide | Do the thing first.', cost: 0.5 });
+  const res = await learnGroup({ name: 'cds', bank, dry: true, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(readFileSync(join(dir, 'guide.md'), 'utf8'), guideBefore);
+  assert.equal(readFileSync(join(dir, 'inbox.jsonl'), 'utf8'), inboxBefore);
+  assert.equal(readFileSync(join(dir, 'cases.jsonl'), 'utf8'), casesBefore);
+  assert.equal(existsSync(join(bank, '.cache')), false);
+  assert.ok(res.diff.includes('+ - Do the thing first.'));
+  assert.match(res.report, /before: \(none\)/);
+  assert.match(res.report, /after: - Do the thing first\./);
+  assert.match(res.report, /owner words: "do the thing"/);
+  assert.equal(res.cost, 0.5);
+});
+
+test('no messages and no inbox: nothing changed and ask is not called', async () => {
+  const { bank, dir } = setup();
+  let calls = 0;
+  const ask = async () => { calls++; return { text: '', cost: 0 }; };
+  const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(calls, 0);
+  assert.equal(res.report, 'cds: Nothing changed.');
+  assert.equal(res.cost, 0);
+  assert.equal(readFileSync(join(dir, 'guide.md'), 'utf8'), '# Guide\n\n- Run the smoke test before opening a PR.\n');
+  assert.ok(existsSync(join(bank, '.cache', 'group-learn', 'cds.json')));
+});

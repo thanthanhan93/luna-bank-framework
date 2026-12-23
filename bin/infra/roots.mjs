@@ -13,6 +13,7 @@ export const NO_BANK = `bank: no bank at ${BANK}; clone luna-knowledge-bank ther
 /** @param {string} root @param {string} f */
 export const inRoot = (root, f) => { try { const rp = realpathSync(f); return statSync(rp).isFile() && rp.startsWith(realpathSync(root) + sep); } catch { return false; } };
 
+export const claudeProjectsDir = () => join(cfg('paths.claude_config_dir') || join(HOME, '.claude'), 'projects');
 export const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 export const agyDir = () => cfg('paths.agy_dir') || join(HOME, '.gemini', 'antigravity-cli');
 export const routerDir = () => cfg('paths.router_dir') || join(HOME, '.9router');

@@ -163,7 +163,7 @@ export const COMMANDS = [
       'status   show whether group memory is on and its worktree',
       'inbox <text...> [--group <name>]   append one line to the group inbox (redacted)',
       'drop <text...> [--group <name>]   remove a line from the group guide and append a dropped case',
-      'learn [--group <name>] [--dry] [--since <iso|Nd>] [--now <iso>]   learn from the inbox and report (added in the next change)',
+      'learn [--group <name>] [--dry] [--since <iso|Nd|Nh>] [--now <iso>]   learn from the inbox and owner messages and report changes',
     ],
     load: () => import('./cmd/group.mjs'),
   },
