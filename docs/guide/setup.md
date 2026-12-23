@@ -51,7 +51,9 @@ Framework hỗ trợ ba CLI dùng chung một bank; `bank setup` chỉ cài ph�
 | **Curate agents** | Symlink vào `~/.claude/agents/` (`prompts/commands/curate/agents/*.md`) | Symlink vào `~/.config/opencode/agents/` | — |
 | **Global rules** | Symlink `~/.claude/rules/bank` → `<bank>/rules/global` | Đọc qua hook `context` | Đọc qua `SessionStart` (`rules --global` cho worker) |
 | **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | Entry `luna-bank` trong `~/.gemini/config/hooks.json` |
-| **pstack** | Plugin marketplace `pstack-claude` + `~/.claude/pstack-models.md` | Plugin + `instructions` trong `opencode.json` | `agy plugin install` khi có `~/.gemini` + `~/.gemini/config/pstack-models.md` |
+| **pstack** | Plugin marketplace `pstack-claude` + `~/.claude/pstack-models.md` + symlink `~/.claude/rules/pstack-models.md` → `../pstack-models.md` | Plugin + `instructions` trong `opencode.json` | `agy plugin install` khi có `~/.gemini` + `~/.gemini/config/pstack-models.md` |
+
+Khi nhiều profile Claude dùng chung một thư mục `rules`, link tương đối khiến mọi profile đọc sheet nằm cạnh thư mục rules thật (`~/.claude/pstack-models.md`).
 
 Chi tiết parity từng event và chỗ bất đối xứng giữa ba CLI xem tại [Hooks](hooks.md).
 
@@ -67,6 +69,6 @@ claude plugin list | grep luna-bank         # xác nhận plugin trên Claude Co
 ??? info "Uninstall còn hoàn tác gì, và để lại gì"
     - **Global instructions**: gỡ `~/.claude/CLAUDE.md` và `~/.gemini/GEMINI.md` khi chúng link vào framework; file của bạn được giữ nguyên.
     - **Git hooks**: gỡ các link `post-checkout`, `post-commit`, `post-merge` do setup tạo; trong hook file của bạn chỉ bỏ khối `bank-hook-chain` mà setup đã nối thêm, hook khác giữ nguyên.
-    - **pstack model sheets**: gỡ từng `pstack-models.md` (Claude, opencode, agy) khi nội dung trùng với bản setup sẽ ghi từ checkout hiện tại, kèm entry của nó trong `~/.config/opencode/opencode.json`; sheet khác bản đó (bạn đã sửa, hoặc checkout đã đổi) được giữ và in dòng `skip <path>`.
+    - **pstack model sheets**: gỡ từng `pstack-models.md` (Claude, opencode, agy) khi nội dung trùng với bản setup sẽ ghi từ checkout hiện tại, kèm entry của nó trong `~/.config/opencode/opencode.json`, và gỡ symlink `rules/pstack-models.md` của Claude khi target lưu trong link đúng bằng `../pstack-models.md`; sheet khác bản đó (bạn đã sửa, hoặc checkout đã đổi) được giữ và in dòng `skip <path>`.
     - **Orca bots**: đổi link `MEMORY.md` và `memory/` của bot về bản sao thật của file trong bank, để bot giữ memory và bank giữ bản của nó.
     - **Để lại**: plugin pstack (Claude và agy), entry plugin pstack trong `opencode.json`, bản cài graphify, dependency skills và `SOUL.md` của bot. Đây là công cụ hoặc file dùng chung mà bạn có thể dùng không cần bank; setup đã ghi đè `SOUL.md` cũ không có bản lưu, nên xóa nó sẽ làm bot mất `SOUL.md`.

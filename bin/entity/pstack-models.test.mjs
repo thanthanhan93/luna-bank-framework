@@ -526,9 +526,9 @@ test('real dispatch.md presets and models.md agy rows match LBF-327 Part 4', () 
   const parsed = parseModels(realText(), dispatchText);
 
   assert.deepEqual(parsed.presets, [
-    { preset: 'cheap', cells: { lead: 'agy', implementer: 'agy', reviewer: 'agy', researcher: 'claude' } },
-    { preset: 'company', cells: { lead: 'opencode', implementer: 'opencode', reviewer: 'opencode', researcher: 'opencode' } },
-    { preset: 'claude-only', cells: { lead: 'claude', implementer: 'claude', reviewer: 'claude', researcher: 'claude' } },
+    { preset: 'cheap', cells: { lead: 'agy', implementer: 'agy', reviewer: 'agy', researcher: 'claude', thinker: 'agy' } },
+    { preset: 'company', cells: { lead: 'opencode', implementer: 'opencode', reviewer: 'opencode', researcher: 'opencode', thinker: 'opencode' } },
+    { preset: 'claude-only', cells: { lead: 'claude', implementer: 'claude', reviewer: 'claude', researcher: 'claude', thinker: 'claude' } },
   ]);
   assert.doesNotMatch(dispatchText, /cross-family/);
   assert.doesNotMatch(dispatchText, /^## Target CLI$/m);

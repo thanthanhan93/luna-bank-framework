@@ -1,5 +1,5 @@
 // Pstack plugin pinning, playbook check, and model-sheet sync for setup. Used by: bin/feature/setup/setup.mjs.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, rmSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -13,7 +13,7 @@ import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_
  *   dry: boolean,
  *   link: (dest: string, target: string) => void,
  *   unlinkStale: (dest: string, target: string) => void,
- *   say: (st: string, p: string) => void,
+ *   say: (st: string, p: string, t?: string) => void,
  *   section: (title: string) => void,
  *   addConflict: () => void,
  *   shortPath: (p: string) => string,
@@ -390,6 +390,8 @@ function syncOpencodeJson(ocJson, sheetPath, pstackRef, ctx) {
 const opencodeDir = () => join(HOME, '.config', 'opencode');
 export const opencodeSheet = () => join(opencodeDir(), 'pstack-models.md');
 export const opencodeJson = () => join(opencodeDir(), 'opencode.json');
+export const PSTACK_RULES_LINK_TARGET = '../pstack-models.md';
+export const claudeRulesSheet = () => join(claudeConfigDir(), 'rules', 'pstack-models.md');
 
 /** @returns {Array<{ path: string, content: string }>} the model sheets setup writes on this machine */
 export function pstackSheets() {
@@ -401,8 +403,27 @@ export function pstackSheets() {
   return sheets;
 }
 
+/** @param {SetupCtx} ctx */
+function syncClaudeRulesLink(ctx) {
+  const dest = claudeRulesSheet(), target = PSTACK_RULES_LINK_TARGET;
+  let st = null;
+  try { st = lstatSync(dest); } catch {}
+  if (st) {
+    let raw = '';
+    if (st.isSymbolicLink()) try { raw = readlinkSync(dest); } catch {}
+    if (raw === target) return ctx.say('ok', dest, target);
+    ctx.addConflict();
+    return ctx.say('conflict', dest, target);
+  }
+  if (ctx.dry) return ctx.say('would create', dest, target);
+  mkdirSync(dirname(dest), { recursive: true });
+  symlinkSync(target, dest);
+  ctx.say('created', dest, target);
+}
+
 /** @param {string} pinnedVer @param {SetupCtx} ctx */
 export function pstackSheetsStep(pinnedVer, ctx) {
   for (const { path, content } of pstackSheets()) syncSheet(path, content, ctx);
+  syncClaudeRulesLink(ctx);
   if (existsSync(opencodeDir())) syncOpencodeJson(opencodeJson(), opencodeSheet(), pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '', ctx);
 }

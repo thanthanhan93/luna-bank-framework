@@ -15,9 +15,79 @@ test('pstack bank playbook linked for every project and orca.md is not linked, r
   assert.ok(lstatSync(dst).isSymbolicLink());
   assert.equal(realpathSync(dst), realpathSync(src));
   assert.equal(existsSync(join(home, '.agents/playbooks', 'orca.md')), false);
+  const claudeSheet = join(home, '.claude/pstack-models.md');
+  assert.ok(lstatSync(claudeSheet).isFile());
+  const rulesSheet = join(home, '.claude/rules/pstack-models.md');
+  assert.ok(lstatSync(rulesSheet).isSymbolicLink());
+  assert.equal(readlinkSync(rulesSheet), '../pstack-models.md');
+  assert.equal(realpathSync(rulesSheet), realpathSync(claudeSheet));
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
+  assert.doesNotMatch(r2.stdout, /^(created|updated) .*pstack/m);
+  assert.match(r2.stdout, /^ok ~\/\.claude\/rules\/pstack-models\.md -> \.\.\/pstack-models\.md$/m);
+});
+
+test('pstack model sheets: claude rules link points at the claude sheet, opencode and agy get none, --dry creates nothing', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  const env = claudeEnv(home);
+  const claudeSheet = join(home, '.claude/pstack-models.md');
+  const rulesSheet = join(home, '.claude/rules/pstack-models.md');
+
+  const dry = run(env, 'setup', '--dry'); assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would create ~\/\.claude\/rules\/pstack-models\.md -> \.\.\/pstack-models\.md$/m);
+  assert.equal(existsSync(rulesSheet), false);
+  assert.equal(existsSync(claudeSheet), false);
+
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(rulesSheet).isSymbolicLink());
+  assert.equal(readlinkSync(rulesSheet), '../pstack-models.md');
+  assert.match(readFileSync(claudeSheet, 'utf8'), /feature, refactoring: sonnet\n/);
+  assert.equal(realpathSync(rulesSheet), realpathSync(claudeSheet));
+  assert.equal(existsSync(join(home, '.config/opencode/rules/pstack-models.md')), false);
+  assert.equal(existsSync(join(home, '.gemini/config/rules/pstack-models.md')), false);
+
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.doesNotMatch(r2.stdout, /^(created|updated) /m);
+});
+
+test('pstack model sheets: a foreign claude rules file or symlink is conflict, content and target preserved, exits 1', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const rulesSheet = join(home, '.claude/rules/pstack-models.md');
+  mkdirSync(dirname(rulesSheet), { recursive: true });
+  writeFileSync(rulesSheet, 'my personal rule\n');
+  const env = claudeEnv(home);
+  const r = run(env, 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.claude\/rules\/pstack-models\.md -> \.\.\/pstack-models\.md$/m);
+  assert.ok(lstatSync(rulesSheet).isFile());
+  assert.equal(readFileSync(rulesSheet, 'utf8'), 'my personal rule\n');
   assert.ok(lstatSync(join(home, '.claude/pstack-models.md')).isFile());
-  assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^(created|updated) .*pstack/m);
+
+  unlinkSync(rulesSheet);
+  symlinkSync('/nonexistent/target', rulesSheet);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 1, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /^conflict ~\/\.claude\/rules\/pstack-models\.md -> \.\.\/pstack-models\.md$/m);
+  assert.ok(lstatSync(rulesSheet).isSymbolicLink());
+  assert.equal(readlinkSync(rulesSheet), '/nonexistent/target');
+});
+
+test('pstack model sheets: symlinked claude rules folder stores a relative target that reads the sheet beside the real rules folder', () => {
+  const home = tmp();
+  const prof = join(home, 'prof', '.claude'), canonical = join(home, 'canonical', '.claude');
+  mkdirSync(join(canonical, 'rules'), { recursive: true });
+  mkdirSync(prof, { recursive: true });
+  const canonicalSheet = join(canonical, 'pstack-models.md');
+  writeFileSync(canonicalSheet, 'sheet beside the real rules folder\n');
+  symlinkSync(join(canonical, 'rules'), join(prof, 'rules'));
+  seedPinnedPstack(home, PSTACK_PIN, undefined, prof);
+  const env = claudeEnv(home, { extra: { CLAUDE_CONFIG_DIR: prof } });
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const rulesSheet = join(prof, 'rules/pstack-models.md');
+  assert.ok(lstatSync(rulesSheet).isSymbolicLink());
+  assert.equal(readlinkSync(rulesSheet), '../pstack-models.md');
+  assert.equal(realpathSync(rulesSheet), realpathSync(canonicalSheet));
+  assert.equal(readFileSync(rulesSheet, 'utf8'), 'sheet beside the real rules folder\n');
+  assert.match(readFileSync(join(prof, 'pstack-models.md'), 'utf8'), /feature, refactoring: sonnet\n/);
 });
 
 test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {
