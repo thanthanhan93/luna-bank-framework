@@ -206,6 +206,7 @@ test('driver resume LBF-355: a closing run that failed only at commit finishes a
   put(b, `work/p/log/${A}`, LOG('sess-a1'));
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
   const lock = join(b, '.git', 'index.lock');
+  /** @type {DriveRoles} */
   const roles = {
     extractor: ls => Object.fromEntries(ls.map(l => [l, [fact(8, l === A ? { label: 'lesson' } : {})]])),
     drafter: F => [{ target: 'rules/p/r.md', claims: [lessonA(F)], skip: 'covered', reason: 'already exists' }],

@@ -62,6 +62,16 @@ const why = (/** @type {{ timedOut?: boolean, error?: string, stderr?: string, s
 
 const readdirSafe = (/** @type {string} */ d) => { try { return readdirSync(d); } catch { return []; } };
 /**
+ * True for a run whose status.json records a failure at the commit step and that is not committed.
+ * @param {string} dir
+ * @returns {boolean}
+ */
+export function failedAtCommit(dir) {
+  const s = readStatus(dir);
+  return Boolean(s && s.state === STATES.failed && s.step === 'commit' && runState(dir) === STATES.failed);
+}
+
+/**
  * @param {string} cacheDir
  * @param {string} [project]
  * @returns {{ run: string, dir: string } | null}
@@ -454,10 +464,14 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   const { S, cost, attempts, unknown } = X;
   try {
     if (resume && !readStatus(join(cacheDir, resume))) { console.error(`bank: curate resume ${resume}: unknown run`); return 1; }
-    const bad = await preflightImpl();
-    if (bad) return failNoRun(S, 'preflight', bad);
+    const atCommit = Boolean(resume) && failedAtCommit(join(cacheDir, /** @type {string} */ (resume)));
+    if (!atCommit) {
+      const bad = await preflightImpl();
+      if (bad) return failNoRun(S, 'preflight', bad);
+    }
     const p = resume ? resumeStep(S, cost, attempts, unknown) : prepStep(S);
     if (p) return p.done;
+    if (atCommit) return closeEmptyRun(S, X);
     const failed = /** @type {number} */ (S.units) > 0
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
       : noiseOnlySteps(S);
