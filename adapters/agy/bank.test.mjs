@@ -307,6 +307,42 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   assert.match(leadTexts, /# Memory bank protocol/);
 });
 
+test('group memory SessionStart: agy worker gets full me.md and full guide.md; agy child subagent gets guide without Replies/Decisions', async () => {
+  const base = fresh();
+  const groupHome = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('agy-group-mem');
+  mkdirSync(join(groupHome, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(groupHome, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  mkdirSync(join(bank, 'groups/cds'), { recursive: true });
+  writeFileSync(join(bank, 'me.md'), '## Replies\n- REPLY_MARK\n\n## Decisions\n- DECISION_MARK\n\n## Before acting\n- WORK_MARK\n');
+  writeFileSync(join(bank, 'groups/cds/group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'groups/cds/guide.md'), '## Guide\n- GUIDE_MARK\n');
+  const groupEnv = { HOME: groupHome };
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_group', '--role', 'implementer'], { env: { ...process.env, HOME: groupHome, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+
+  const workerOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: writeTranscript(p1Records) }, {
+    ...groupEnv,
+    ORCA_TERMINAL_HANDLE: 'term_agy_group',
+    ORCA_AGENT_LAUNCH: 'launch-group',
+  }));
+  const workerTexts = workerOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(workerTexts, /# How I work \(me\.md\)/);
+  assert.match(workerTexts, /## Replies/);
+  assert.match(workerTexts, /REPLY_MARK/);
+  assert.match(workerTexts, /## Decisions/);
+  assert.match(workerTexts, /DECISION_MARK/);
+  assert.match(workerTexts, /WORK_MARK/);
+  assert.match(workerTexts, /# Group cds guide/);
+  assert.match(workerTexts, /GUIDE_MARK/);
+
+  const childOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p4-child', repo), transcriptPath: writeTranscript(p1Records.slice(1)) }, groupEnv));
+  const childTexts = childOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(childTexts, /# How I work \(me\.md\)/);
+  assert.match(childTexts, /WORK_MARK/);
+  assert.doesNotMatch(childTexts, /## Replies|REPLY_MARK|## Decisions|DECISION_MARK/);
+  assert.match(childTexts, /# Group cds guide/);
+  assert.match(childTexts, /GUIDE_MARK/);
+});
+
 test('role-wait budget extends the adapter timeout under an Orca launch: an unregistered worker polls past the adapter timeout and still fails open to main context', async () => {
   const bank = fresh(), repo = mkrepo('agy-role-wait'), tr = writeTranscript(p1Records);
   const adapterMs = 4000, roleWaitMs = 4500;
