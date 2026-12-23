@@ -71,11 +71,13 @@ test('pstack model sheets: a foreign claude rules file or symlink is conflict, c
   assert.equal(readlinkSync(rulesSheet), '/nonexistent/target');
 });
 
-test('pstack model sheets: with a symlinked rules folder the claude rule link stores the relative target', () => {
+test('pstack model sheets: symlinked claude rules folder stores a relative target that reads the sheet beside the real rules folder', () => {
   const home = tmp();
   const prof = join(home, 'prof', '.claude'), canonical = join(home, 'canonical', '.claude');
   mkdirSync(join(canonical, 'rules'), { recursive: true });
   mkdirSync(prof, { recursive: true });
+  const canonicalSheet = join(canonical, 'pstack-models.md');
+  writeFileSync(canonicalSheet, 'sheet beside the real rules folder\n');
   symlinkSync(join(canonical, 'rules'), join(prof, 'rules'));
   seedPinnedPstack(home, PSTACK_PIN, undefined, prof);
   const env = claudeEnv(home, { extra: { CLAUDE_CONFIG_DIR: prof } });
@@ -83,7 +85,9 @@ test('pstack model sheets: with a symlinked rules folder the claude rule link st
   const rulesSheet = join(prof, 'rules/pstack-models.md');
   assert.ok(lstatSync(rulesSheet).isSymbolicLink());
   assert.equal(readlinkSync(rulesSheet), '../pstack-models.md');
-  assert.ok(lstatSync(join(prof, 'pstack-models.md')).isFile());
+  assert.equal(realpathSync(rulesSheet), realpathSync(canonicalSheet));
+  assert.equal(readFileSync(rulesSheet, 'utf8'), 'sheet beside the real rules folder\n');
+  assert.match(readFileSync(join(prof, 'pstack-models.md'), 'utf8'), /feature, refactoring: sonnet\n/);
 });
 
 test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {

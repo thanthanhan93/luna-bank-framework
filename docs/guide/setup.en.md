@@ -53,6 +53,8 @@ The framework supports three CLIs sharing one bank; `bank setup` installs only w
 | **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | `luna-bank` entry in `~/.gemini/config/hooks.json` |
 | **pstack** | Marketplace `pstack-claude` + `~/.claude/pstack-models.md` + symlink `~/.claude/rules/pstack-models.md` → `../pstack-models.md` | Plugin + `instructions` in `opencode.json` | `agy plugin install` when `~/.gemini` exists + `~/.gemini/config/pstack-models.md` |
 
+When several Claude profiles share one `rules` folder, the relative link makes every profile read the sheet beside the real rules folder (`~/.claude/pstack-models.md`).
+
 See [Hooks](hooks.md) for per-event parity and asymmetries across the three CLIs.
 
 ## Verifying and uninstalling

@@ -53,6 +53,8 @@ Framework hỗ trợ ba CLI dùng chung một bank; `bank setup` chỉ cài ph�
 | **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | Entry `luna-bank` trong `~/.gemini/config/hooks.json` |
 | **pstack** | Plugin marketplace `pstack-claude` + `~/.claude/pstack-models.md` + symlink `~/.claude/rules/pstack-models.md` → `../pstack-models.md` | Plugin + `instructions` trong `opencode.json` | `agy plugin install` khi có `~/.gemini` + `~/.gemini/config/pstack-models.md` |
 
+Khi nhiều profile Claude dùng chung một thư mục `rules`, link tương đối khiến mọi profile đọc sheet nằm cạnh thư mục rules thật (`~/.claude/pstack-models.md`).
+
 Chi tiết parity từng event và chỗ bất đối xứng giữa ba CLI xem tại [Hooks](hooks.md).
 
 ## Kiểm tra sau cài đặt và gỡ cài đặt
