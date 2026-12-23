@@ -83,6 +83,15 @@ const missing = e => {
   return code === 'ENOENT' || code === 'ENOTDIR';
 };
 
+/** @param {unknown} value */
+function agyTimeMs(value) {
+  if (typeof value !== 'string') return NaN;
+  const s = value.trim();
+  if (!s) return NaN;
+  const ms = Date.parse(s.replace(' ', 'T'));
+  return Number.isFinite(ms) ? ms : NaN;
+}
+
 function readJsonl(file) {
   let raw;
   try { raw = readFileSync(file, 'utf8'); }
@@ -180,7 +189,7 @@ function readOpencodeRows(dbPath, inGroup, sinceMs) {
   let error = null;
   try {
     db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(dbPath, { readOnly: true });
-    const sessions = db.prepare('select id, directory from session_v2 where parent_id is null and time_updated >= ?').all(sinceMs);
+    const sessions = db.prepare("select s.id, s.directory from session_v2 s where s.parent_id is null and exists (select 1 from session_message m where m.session_id = s.id and m.type in ('user','assistant') and m.time_created >= ?)").all(sinceMs);
     for (const s of sessions) {
       if (!s.directory || !inGroup(s.directory)) continue;
       const msgs = db.prepare("select type, time_created as ms, data from session_message where session_id = ? and type in ('user','assistant') order by time_created, id").all(s.id);
@@ -252,10 +261,14 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
   let error = null;
   try {
     db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(dbPath, { readOnly: true });
-    const convs = db.prepare("select conversation_id, workspace_uris from conversation_summaries where coalesce(parent_conversation_id,'')=''").all();
+    const cols = new Set(db.prepare("pragma table_info('conversation_summaries')").all().map(r => r.name));
+    const timeCols = ['last_user_input_time', 'last_modified_time'].filter(col => cols.has(col));
+    const convs = db.prepare(`select conversation_id, workspace_uris${timeCols.length ? ', ' + timeCols.join(', ') : ''} from conversation_summaries where coalesce(parent_conversation_id,'')=''`).all();
     for (const c of convs) {
       const cwd = parseAgyCwd(c.workspace_uris);
       if (!cwd || !inGroup(cwd)) continue;
+      const times = timeCols.map(col => agyTimeMs(c[col])).filter(Number.isFinite);
+      if (times.length && Math.max(...times) < sinceMs) continue;
       const file = agyTranscriptFile(agyPath, c.conversation_id);
       let st;
       try { st = statSync(file); }

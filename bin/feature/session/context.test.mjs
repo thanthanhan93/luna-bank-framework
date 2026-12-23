@@ -722,6 +722,15 @@ test('context subagent with group memory drops me.md Replies/Decisions and fits 
     assert.match(s.stdout, /## Before acting/);
     assert.doesNotMatch(s.stdout, /## Replies|ME_REPLIES/);
     assert.doesNotMatch(s.stdout, /## Decisions|ME_DECISIONS/);
+    const w = spawnBank(['context', 'subagent', '--cli', cli, '--worker'], { env, cwd: repo });
+    assert.equal(w.status, 0, w.stderr);
+    assert.match(w.stdout, /# How I work \(me\.md\)/);
+    assert.match(w.stdout, /## Replies/);
+    assert.match(w.stdout, /ME_REPLIES line 0 /);
+    assert.match(w.stdout, /## Decisions/);
+    assert.match(w.stdout, /ME_DECISIONS line 0 /);
+    assert.match(w.stdout, /# Group cds guide/);
+    assert.match(w.stdout, /GUIDE_LINE line 74 /);
   }
   const main = spawnBank(['context', 'glossary'], { env, cwd: repo });
   assert.equal(main.status, 0, main.stderr);
@@ -736,7 +745,97 @@ test('context subagent with group memory drops me.md Replies/Decisions and fits 
   assert.match(worker.stdout, /ME_REPLIES line 0 /);
   assert.match(worker.stdout, /## Decisions/);
   assert.match(worker.stdout, /ME_DECISIONS line 0 /);
-  assert.match(worker.stdout, /GUIDE_LINE line 74 /);
+  assert.doesNotMatch(worker.stdout, /GUIDE_LINE|# Group cds guide/);
+  const workerGuide = spawnBank(['context', 'protocol', '--part', '2'], { env: { ...env, ORCA_TERMINAL_HANDLE: 'term_w' }, cwd: repo });
+  assert.equal(workerGuide.status, 0, workerGuide.stderr);
+  assert.match(workerGuide.stdout, /# Group cds guide/);
+  assert.match(workerGuide.stdout, /GUIDE_LINE line 74 /);
+});
+
+test('Claude worker group-memory hooks split full me.md and guide under the 10000 cap, main unchanged', () => {
+  const base = tmp('ctx-worker-split-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('wsplit');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  /** @param {string} heading @param {string} marker @param {number} n @param {number} width */
+  const section = (heading, marker, n, width) => `${heading}\n` + Array.from({ length: n }, (_, i) => `- ${marker} line ${i} ${'x'.repeat(width)}`).join('\n') + '\n';
+  const meText = [
+    section('## Replies', 'ME_REPLIES', 20, 70),
+    section('## Decisions', 'ME_DECISIONS', 20, 70),
+    section('## Before acting', 'ME_BEFORE', 12, 70),
+    section('## Evidence', 'ME_EVIDENCE', 10, 70),
+    section('## Delivery', 'ME_DELIVERY', 5, 70),
+  ].join('\n');
+  const guideText = section('## Guide', 'GUIDE_LINE', 75, 60);
+  assert.ok(meText.length >= 5800 && meText.length <= 6600, `me ${meText.length}`);
+  assert.ok(guideText.length >= 5800 && guideText.length <= 6600, `guide ${guideText.length}`);
+  put(bank, 'me.md', meText);
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', guideText);
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_OWNER_WORD' }) + '\n');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const workerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_w' };
+  /** @param {string[]} args @param {Record<string, string>} [e] */
+  const hook = (args, e = env) => spawnBank(args, { env: e, cwd: repo });
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_w', '--role', 'implementer'], { env, cwd: repo }).status, 0);
+  const rules = hook(['context', 'rules'], workerEnv);
+  assert.equal(rules.status, 0, rules.stderr);
+  assert.ok(rules.stdout.length <= 10000, `rules stdout ${rules.stdout.length}`);
+  assert.match(rules.stdout, /# How I work \(me\.md\)/);
+  assert.match(rules.stdout, /## Replies/);
+  assert.match(rules.stdout, /ME_REPLIES line 0 /);
+  assert.match(rules.stdout, /## Decisions/);
+  assert.match(rules.stdout, /ME_DECISIONS line 0 /);
+  assert.match(rules.stdout, /ME_DELIVERY line 4 /);
+  assert.doesNotMatch(rules.stdout, /# Group cds guide|GUIDE_LINE|INBOX_OWNER_WORD/);
+  const p1 = hook(['context', 'protocol', '--part', '1'], workerEnv);
+  assert.equal(p1.status, 0, p1.stderr);
+  assert.equal(p1.stdout, '');
+  const p2 = hook(['context', 'protocol', '--part', '2'], workerEnv);
+  assert.equal(p2.status, 0, p2.stderr);
+  assert.ok(p2.stdout.length <= 10000, `part2 stdout ${p2.stdout.length}`);
+  assert.match(p2.stdout, /# Group cds guide/);
+  assert.match(p2.stdout, /GUIDE_LINE line 0 /);
+  assert.match(p2.stdout, /GUIDE_LINE line 74 /);
+  assert.doesNotMatch(p2.stdout, /# How I work|## Replies|INBOX_OWNER_WORD/);
+  assert.equal(hook(['context', 'glossary'], workerEnv).stdout, '');
+  for (const args of [['context', 'glossary'], ['context', 'protocol', '--part', '1'], ['context', 'protocol', '--part', '2'], ['context', 'rules'], ['context', 'skills']]) {
+    const r = hook(args, workerEnv);
+    assert.equal(r.status, 0, args.join(' '));
+    assert.ok(r.stdout.length <= 10000, `${args.join(' ')} stdout ${r.stdout.length}`);
+  }
+  const mainGloss = hook(['context', 'glossary']);
+  assert.equal(mainGloss.status, 0, mainGloss.stderr);
+  assert.match(mainGloss.stdout, /# How I work \(me\.md\)/);
+  assert.match(mainGloss.stdout, /## Replies/);
+  assert.match(mainGloss.stdout, /ME_REPLIES line 0 /);
+  assert.match(mainGloss.stdout, /INBOX_OWNER_WORD/);
+  const mainP1 = hook(['context', 'protocol', '--part', '1']);
+  assert.match(mainP1.stdout, /# Group memory protocol/);
+  const mainP2 = hook(['context', 'protocol', '--part', '2']);
+  assert.match(mainP2.stdout, /# Group cds guide/);
+  assert.match(mainP2.stdout, /GUIDE_LINE line 74 /);
+  assert.doesNotMatch(mainP2.stdout, /# How I work/);
+  assert.equal(hook(['context', 'rules']).stdout, '');
+  for (const args of [['context', 'glossary'], ['context', 'protocol', '--part', '1'], ['context', 'protocol', '--part', '2'], ['context', 'rules'], ['context', 'skills']]) {
+    const r = hook(args);
+    assert.equal(r.status, 0, args.join(' '));
+    assert.ok(r.stdout.length <= 10000, `main ${args.join(' ')} stdout ${r.stdout.length}`);
+  }
+});
+
+test('context subagent --worker without group memory returns the same rules and skills as a subagent', () => {
+  const bank = tmp(), repo = mkrepo('wplain'), home = tmp();
+  put(bank, 'rules/wplain/r.md', 'PROJECT RULE\n');
+  put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const plain = spawnBank(['context', 'subagent', '--cli', 'opencode'], { env, cwd: repo });
+  const worker = spawnBank(['context', 'subagent', '--cli', 'opencode', '--worker'], { env, cwd: repo });
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(worker.status, 0, worker.stderr);
+  assert.match(worker.stdout, /PROJECT RULE/);
+  assert.match(worker.stdout, /GLOBAL RULE/);
+  assert.equal(worker.stdout, plain.stdout);
 });
 
 test('context subagent --cli claude with group memory names the cut pages on stderr when it still exceeds 10000', () => {

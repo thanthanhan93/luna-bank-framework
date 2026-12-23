@@ -227,6 +227,101 @@ test('readOwnerMessages throws when an in-group agy transcript is missing and re
   assert.equal(msgs[0].cli, 'agy');
 });
 
+test('readOwnerMessages skips an old in-group agy conversation whose transcript is gone', () => {
+  const base = tmp('owner-msg-agy-old-');
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text, last_user_input_time text, last_modified_time text)');
+  db.prepare('insert into conversation_summaries values (?,?,?,?,?)').run(
+    'old1', JSON.stringify(['/repo']), '',
+    '2026-11-20 05:10:27.760729+00:00', '2026-11-21 05:10:27.760729+00:00',
+  );
+  db.close();
+  assert.deepEqual(readOwnerMessages({
+    inGroup: () => true,
+    sinceMs: Date.parse('2026-12-01T00:00:00.000Z'),
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+  }), []);
+});
+
+test('readOwnerMessages throws when a recent or undated agy conversation has no transcript', () => {
+  const base = tmp('owner-msg-agy-recent-');
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text, last_user_input_time text, last_modified_time text)');
+  const insert = db.prepare('insert into conversation_summaries values (?,?,?,?,?)');
+  insert.run('recent1', JSON.stringify(['/recent']), '', '2026-12-02 05:10:27.760729+00:00', '2026-12-02 05:10:27.760729+00:00');
+  insert.run('undated1', JSON.stringify(['/undated']), '', null, 'not a date');
+  db.close();
+  const opts = {
+    sinceMs: Date.parse('2026-12-01T00:00:00.000Z'),
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+  };
+  assert.throws(() => readOwnerMessages({ ...opts, inGroup: cwd => cwd === '/recent' }), /owner messages/);
+  assert.throws(() => readOwnerMessages({ ...opts, inGroup: cwd => cwd === '/undated' }), /owner messages/);
+});
+
+test('readOwnerMessages reads a recent agy conversation once its transcript appears', () => {
+  const base = tmp('owner-msg-agy-later-');
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text, last_user_input_time text, last_modified_time text)');
+  const now = Date.now();
+  const stamp = new Date(now).toISOString().replace('T', ' ').replace('Z', '+00:00');
+  db.prepare('insert into conversation_summaries values (?,?,?,?,?)').run('later1', JSON.stringify(['/repo']), '', stamp, stamp);
+  db.close();
+  const opts = {
+    inGroup: cwd => cwd === '/repo',
+    sinceMs: now - 60000,
+    untilMs: now + 864e5,
+    claudeRoots: [],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+  };
+  assert.throws(() => readOwnerMessages(opts), /owner messages/);
+  const logs = join(agy, 'brain', 'later1', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, 'transcript.jsonl'), JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now).toISOString(), content: 'please keep this later message' }) + '\n');
+  const msgs = readOwnerMessages(opts);
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].msg, 'please keep this later message');
+});
+
+test('readOwnerMessages selects opencode sessions by message time, not session time_updated', () => {
+  const base = tmp('owner-msg-oc-');
+  const dbPath = join(base, 'opencode.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('create table session_v2 (id text primary key, directory text, parent_id text, time_updated integer)');
+  db.exec('create table session_message (id text primary key, session_id text, type text, time_created integer, data text)');
+  const insertSession = db.prepare('insert into session_v2 values (?,?,?,?)');
+  const insertMsg = db.prepare('insert into session_message values (?,?,?,?,?)');
+  insertSession.run('ses_lagging', '/repo', null, 1000);
+  insertMsg.run('m1', 'ses_lagging', 'assistant', 4000, JSON.stringify({ text: 'assistant says before' }));
+  insertMsg.run('m2', 'ses_lagging', 'user', 6000, JSON.stringify({ text: 'owner fix this' }));
+  insertSession.run('ses_old', '/old', null, 9000);
+  insertMsg.run('m3', 'ses_old', 'user', 2000, JSON.stringify({ text: 'old owner message' }));
+  db.close();
+  const opts = {
+    sinceMs: 5000,
+    untilMs: 10000,
+    claudeRoots: [],
+    opencodeDb: dbPath,
+    agyDirPath: join(base, 'missing-agy'),
+  };
+  const msgs = readOwnerMessages({ ...opts, inGroup: cwd => cwd === '/repo' });
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].msg, 'owner fix this');
+  assert.equal(msgs[0].before, 'assistant says before');
+  assert.deepEqual(readOwnerMessages({ ...opts, inGroup: cwd => cwd === '/old' }), []);
+});
+
 test('readOwnerMessages reads owner words from a Claude transcript', () => {
   const base = tmp('owner-msg-');
   const root = join(base, 'projects');

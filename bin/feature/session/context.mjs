@@ -224,14 +224,14 @@ function blockLabel(block) {
 
 /** @param {string[]} args */
 function subagentMain(args) {
-  const cli = args[args.indexOf('--cli') + 1];
-  if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
+  const cli = args[args.indexOf('--cli') + 1], worker = args.includes('--worker');
+  if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}> [--worker]`); return 0; }
   if (!existsSync(BANK)) return 0;
   try {
     const claude = cli === 'claude', sliceMax = cfg('context.slice_max_chars');
     let text;
     if (isGroupMemoryOn()) {
-      const blocks = groupContextBlocks({ cwd: process.cwd(), mode: 'subagent', bank: BANK });
+      const blocks = groupContextBlocks({ cwd: process.cwd(), mode: worker ? 'worker' : 'subagent', bank: BANK });
       text = blocks.join('\n\n');
       if (!text) return 0;
       if (claude) {
@@ -314,8 +314,10 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if (!existsSync(BANK)) return 0;
   const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
+  const groupOn = isGroupMemoryOn();
   if (roleInfo.mode === 'worker') {
-    if (!/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
+    const allowed = /** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || (groupOn && sub === 'protocol');
+    if (!allowed || ((sub === 'rules' || sub === 'skills') && isOff(BANK, sub, 'subagent'))) return 0;
   } else {
     const botCtx = !handle && roleInfo.hit && roleInfo.role && botRoleFromCwd(process.cwd()) === roleInfo.role ? botContext(roleInfo.role) : null;
     if (botCtx && !botCtx.includes(sub)) return 0;
@@ -323,18 +325,20 @@ export async function contextMain([sub, ...rest]) {
   }
   try {
     const p = sessionProjects();
-    if (isGroupMemoryOn()) {
+    if (groupOn) {
       if (sub === 'glossary') {
         const text = groupContext({ cwd: process.cwd(), mode: 'main', bank: BANK });
         if (text) process.stdout.write(cap(text) + '\n');
       } else if (sub === 'protocol') {
         const guide = guideText(process.cwd(), BANK);
-        const out = partArg === '1' ? groupProtocol() : partArg === '2' ? (guide ? guide + '\n' : '') : [groupProtocol().trim(), guide].filter(Boolean).join('\n\n') + '\n';
+        const out = roleInfo.mode === 'worker'
+          ? (partArg === '1' ? '' : (guide ? guide + '\n' : ''))
+          : partArg === '1' ? groupProtocol() : partArg === '2' ? (guide ? guide + '\n' : '') : [groupProtocol().trim(), guide].filter(Boolean).join('\n\n') + '\n';
         process.stdout.write(cap(out));
       } else if (sub === 'rules') {
         if (roleInfo.mode === 'worker') {
-          const text = groupContext({ cwd: process.cwd(), mode: 'worker', bank: BANK });
-          if (text) process.stdout.write(text + '\n');
+          const me = groupContextBlocks({ cwd: process.cwd(), mode: 'worker', bank: BANK }).find(b => b.startsWith('# How I work (me.md)'));
+          if (me) process.stdout.write(me + '\n');
         }
       } else if (sub !== 'skills') process.stdout.write(cap(indexOutput(p)));
     } else if (sub === 'rules') {

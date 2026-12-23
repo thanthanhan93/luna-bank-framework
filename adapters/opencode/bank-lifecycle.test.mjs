@@ -172,12 +172,12 @@ test('context hook spawns curate-bg --quiet once when the first session lookup f
   assert.equal((await getLookupFailRun()).curates2.length, 2);
 });
 
-test('marked session: first context call runs one context subagent --cli opencode, no skills-sync', async () => {
-  assert.deepEqual((await getMarkedWorkerRun()).ctx1, [['context', 'subagent', '--cli', 'opencode']]);
+test('marked session: first context call runs one context subagent --cli opencode --worker, no skills-sync', async () => {
+  assert.deepEqual((await getMarkedWorkerRun()).ctx1, [['context', 'subagent', '--cli', 'opencode', '--worker']]);
 });
 test('marked session: second context call keeps the subagent set and runs no second subagent-start', async () => {
   const { ctx2, sub } = await getMarkedWorkerRun();
-  assert.deepEqual(ctx2, [['context', 'subagent', '--cli', 'opencode']]);
+  assert.deepEqual(ctx2, [['context', 'subagent', '--cli', 'opencode', '--worker']]);
   assert.equal(sub.length, 1);
 });
 test('unmarked main session: execute.before sends no top_level_worker', () => withSharedMode('allow', async p => {
@@ -270,7 +270,7 @@ test('subagent start: injects subagent context and runs subagent-start guard (on
 
 test('opencode marked worker: uses child context and sends agent_id, with top_level_worker: true only when parentless', async () => {
   const { ctx2, sub, top: topExec, child: childExec } = await getMarkedWorkerRun();
-  assert.deepEqual(ctx2, [['context', 'subagent', '--cli', 'opencode']]);
+  assert.deepEqual(ctx2, [['context', 'subagent', '--cli', 'opencode', '--worker']]);
   const s = JSON.parse(sub[0].input);
   assert.equal(s.agent_id, REC_SID);
   assert.equal(s.top_level_worker, true);
@@ -278,6 +278,43 @@ test('opencode marked worker: uses child context and sends agent_id, with top_le
   assert.equal(topExec.top_level_worker, true);
   assert.equal(childExec.agent_id, 'ses_child_a');
   assert.equal('top_level_worker' in childExec, false);
+});
+
+test('opencode marked worker in group memory gets full me.md and guide; a real child subagent omits Replies/Decisions', async () => {
+  const b = t(), home = t(), r = mkrepo('oc-grp-worker');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  const put = mkput(0);
+  put(b, 'me.md', '## Replies\n- REPLIES_WORD\n\n## Decisions\n- DECISIONS_WORD\n\n## Evidence\n- BEFORE_ACTING_WORD\n');
+  put(b, 'groups/cds/group.json', JSON.stringify({ repos: [r], bots: [] }));
+  put(b, 'groups/cds/guide.md', '## Guide\n- GUIDE_WORD\n');
+  const env = { ...process.env, MEMORY_BANK: b, HOME: home, ORCA_TERMINAL_HANDLE: 'term_oc_grp', BANK_DISPATCH: undefined, ORCA_AGENT_LAUNCH: undefined, BANK_ROLE_MAP_WAIT_MS: undefined };
+  const reg = spawnBank(['role-register', '--terminal', 'term_oc_grp', '--role', 'implementer'], { env: { ...process.env, MEMORY_BANK: b, HOME: home }, cwd: r });
+  assert.equal(reg.status, 0, reg.stderr);
+  await withReal('context:role,context:subagent', async p => {
+    const worker = await p.system('ses_oc_grp_worker');
+    assert.match(worker, /## Replies/);
+    assert.match(worker, /REPLIES_WORD/);
+    assert.match(worker, /## Decisions/);
+    assert.match(worker, /DECISIONS_WORD/);
+    assert.match(worker, /# Group cds guide/);
+    assert.match(worker, /GUIDE_WORD/);
+    assert.doesNotMatch(worker, /Said today/);
+    const child = await p.system('ses_oc_grp_child');
+    assert.match(child, /BEFORE_ACTING_WORD/);
+    assert.match(child, /# Group cds guide/);
+    assert.match(child, /GUIDE_WORD/);
+    assert.doesNotMatch(child, /## Replies|REPLIES_WORD/);
+    assert.doesNotMatch(child, /## Decisions|DECISIONS_WORD/);
+  }, {
+    dir: r,
+    env,
+    get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({
+      ...fx('session.get'),
+      location: { directory: r },
+      ...(sessionID === 'ses_oc_grp_child' ? { parentID: 'ses_oc_grp_worker', agent: 'probe-cap' } : {}),
+    }),
+  });
 });
 
 test('reportError: missing session dir still records opencode error signal in MEMORY_BANK', async () => {
