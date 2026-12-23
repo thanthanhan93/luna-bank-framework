@@ -51,6 +51,7 @@ test('fresh run renders SOUL.md for multi-repo, single-repo, and static reviewer
   assert.match(multiSoul, /^# Orcafy\n/);
   assert.ok(multiSoul.includes('Repos:\n- `/repos/orca`\n- `/repos/luna-bank-framework`'), multiSoul);
   assert.ok(multiSoul.includes('`cheap`'), multiSoul);
+  assert.ok(multiSoul.includes('Preset: `cheap` is the standing choice; any other preset needs the owner before each lead'), multiSoul);
   assert.ok(multiSoul.includes('orca worktree set --worktree path:<worktree> --parent-worktree current'), multiSoul);
   assert.ok(multiSoul.includes('orca agent launch'), multiSoul);
   assert.ok(multiSoul.includes('--surface terminal'), multiSoul);

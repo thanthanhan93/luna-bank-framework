@@ -14,7 +14,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
 - `docs/policies/prompt-standards.md` § Testing prompt changes: suggested eval per change and comparison rules.
 - `prompts/protocol/backlog.md` § Backlog item format: item Notes `Settled:` and `Rejected:`.
-- `prompts/bots/bot.md` § Owner settles a decision or a text and `prompts/commands/lead/SKILL.md` step 2: a settled design choice whose wording later work must keep is written to its repo `docs/` owner, by the bot in its own PR or by the lead in the item's PR.
+- `prompts/bots/bot.md` § How I work and `prompts/commands/lead/SKILL.md` step 2: a settled design choice whose wording later work must keep is written to its repo `docs/` owner, by the bot in its own PR or by the lead in the item's PR.
 
 ## Interfaces
 
@@ -50,7 +50,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| settled choice | normal | the item Notes record `Settled:` and each `Rejected:` option; wording later work must keep is written to its repo `docs/` owner, by the bot in its own PR or by the lead in the item's PR | - | prompt: prompts/protocol/backlog.md § Backlog item format; prompt: prompts/bots/bot.md § Owner settles a decision or a text; prompt: prompts/commands/lead/SKILL.md step 2 |
+| settled choice | normal | the item Notes record `Settled:` and each `Rejected:` option; wording later work must keep is written to its repo `docs/` owner, by the bot in its own PR or by the lead in the item's PR | - | prompt: prompts/protocol/backlog.md § Backlog item format; prompt: prompts/bots/bot.md § How I work; prompt: prompts/commands/lead/SKILL.md step 2 |
 | choice | not settled | the item Notes hold no `Settled:` line for it | the choice remains open | prompt: prompts/protocol/backlog.md § Backlog item format |
 
 ## Invariants
@@ -58,7 +58,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 | Invariant | Proven by |
 |---|---|
 | A fix-item cause and catchability are retained in the item. | prompt: prompts/protocol/backlog.md § Backlog item format |
-| The wording of a settled design choice that later work must keep has one owner in repo `docs/`. | prompt: prompts/bots/bot.md § Owner settles a decision or a text; prompt: prompts/commands/lead/SKILL.md step 2 |
+| The wording of a settled design choice that later work must keep has one owner in repo `docs/`. | prompt: prompts/bots/bot.md § How I work; prompt: prompts/commands/lead/SKILL.md step 2 |
 
 ## Reference
 
