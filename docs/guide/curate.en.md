@@ -128,7 +128,8 @@ flowchart TD
     A["1. Extract & Validate<br/>curate-extractor splits lessons"]:::agent --> B["2. Inputs<br/>INDEX + 90-day decisions"]:::prep
     B --> C["3. Drafter<br/>group lessons into rule/skill/skip"]:::agent
     C --> E["4. Repair & Verify<br/>check claim IDs, scope, frontmatter"]:::gate
-    E -->|"Pass"| F["ready: wait for your review"]:::human
+    E -->|"Pass, drafts remain"| F["ready: wait for your review"]:::human
+    E -->|"Pass, 0 drafts"| CL["closed: auto apply and commit"]:::bank
     E -->|"Fails after retry"| G["failed + findings.jsonl"]:::fail
 ```
 
@@ -137,9 +138,11 @@ flowchart TD
 3. **Draft.** The `curate-drafter` groups `lesson` claims into `rule`, `skill`, or `skip`, writing to `draft/` with `drafts.json` and a reference `decline_hint`.
 4. **Repair and verify.** The driver cross-checks claim IDs, target scope, frontmatter, and draft files. It retries a role once only when the role ran past its deadline, was stopped for repeating a failing tool call (by default, 5 consecutive failures with the same tool and input kill the process group immediately, cost unknown), or produced missing or malformed output. A startup error, nonzero exit, or `is_error` fails the step immediately with no retry.
 
-!!! tip "Noise-only runs and resuming on failure (`--resume`)"
-    A noise-only run calls no agent, still passes verification, and becomes `ready`.
+!!! tip "Noise-only runs, dropped items, and resuming on failure (`--resume`)"
+    A noise-only run calls no agent, passes validate and verify, then auto-closes `closed` (never `ready`).
+    When a run closes itself, the driver prints every dropped item with its reason (including `no-lesson`) before running `apply --yes none` and `commit`.
     If a run is `failed`, only run `drive --resume <run-id>` at your request: completed steps and outputs are reused, and only the failed role runs again; a resume does not recheck logs edited after `prep`.
+    A run that failed at the `commit` step with `0` non-skip drafts can finish without curating again: `drive --resume` skips preflight and every curate step, runs only `apply --yes none` then `commit`, and writes `closed`; rerunning `apply --yes none` then `commit` directly after the cause is gone is also allowed. A failed run at another step or with a non-skip draft stays refused.
 
 === "1. Split and validate claims"
     `curate-extractor` reads `prep/batch-0.prompt.md` and outputs claims with source line references (label `lesson`).
@@ -230,6 +233,9 @@ flowchart LR
 The run moves to `reviewed`; unpersisted logs leave the `held` state.
 `commit` refuses immediately on a missing decision or missing `apply/apply.json`, missing `verify/summary.txt`, or an already-committed run (`committed.txt` already exists).
 If sync fails, `commit` returns an error; if the local commit succeeded but the push failed, `<sha> not pushed: ...` must be reported.
+A run `failed` at the `commit` step with `0` non-skip drafts may still run `apply --yes none` then `commit` once the cause is gone; a run `failed` at another step or with a non-skip draft stays refused.
+
+`bank sync` removes a `.git/index.lock` older than `sync.index_lock_stale_ms` (default `60,000` ms, env `BANK_SYNC_INDEX_LOCK_STALE_MS`) when no git process works in the bank, printing one stderr line `bank sync: removed stale .git/index.lock`; a fresh lock or a lock held while a git process works in the bank is kept, and sync still exits `0` on the commit-failed line. Two concurrent syncs queue through `bank:.cache/sync/bg.lock`: the second waits up to `timeouts.lock_wait_ms`, then prints `bank sync: another sync is running, skipped` and exits `0`.
 
 === "1. Preview with `--show`"
     Run `node bin/bank.mjs curate apply --run <run-id> --show` to read `DRAFTS <n>` and each batch of up to `10` drafts.
@@ -256,7 +262,7 @@ Shared across runs, `bg.lock`, `bg.log`, `bg-skip.json`, and `runs.jsonl` sit di
     | Data | Path | Used for |
     |---|---|---|
     | Units, noise, and original commit | `units.json` | Holding sources and checking targets at `apply`. |
-    | Status `running`, `ready`, `failed`, `reviewed` | `status.json` | `gate()`, `curate status`, and session notifications. |
+    | Status `running`, `ready`, `failed`, `reviewed`, `closed` | `status.json` | `gate()`, `curate status`, and session notifications. |
     | Line-numbered batch logs | `prep/batch-<k>.prompt.md` | Extractor input. |
     | Claims and claim rejection reasons | `extract/`, `validate/` | Drafter input; drops record why a claim was rejected. |
     | INDEX, rules/skills, and decision slices | `inputs/` | Drafter. |
@@ -285,13 +291,13 @@ Run these commands at the repo holding `bin/bank.mjs`.
 |---|---|---|
 | Finished runs | `node bin/bank.mjs curate runs` | Timestamp, run ID, status, error, cost, and duration; not for finding a running run. |
 | Runs awaiting review | `node bin/bank.mjs curate ready` | `ready` runs oldest first; empty means none. |
-| A specific run or its errors | `node bin/bank.mjs curate status <run-id> --why` | For a `failed` run, prints the failing step, role invocations, and raw log paths. |
+| A specific run, its errors, or its drops | `node bin/bank.mjs curate status <run-id> --why` | Prints the run state; a `failed` run also prints step and error. For every state (including `closed`), `--why` prints role calls, verify errors, a `drops` section with reasons, and raw log paths. |
 | Drafts before a decision | `node bin/bank.mjs curate apply --run <run-id> --show` | `DRAFTS <n>` is the draft count to review, followed by preview content. |
 | Checks after commit | Output of `curate commit` | Distinguishes `committed <sha>`, `warn:` lines, and `<sha> not pushed: ...`. |
 
 - **Manual branches:** `/curate` receives `run <id> ready|running|started` (an existing `ready` run is reused; a `running` run is not restarted). `/curate all` processes projects one at a time; each `ready` run still needs its own review and commit.
 - **Waiting:** `curate status <run-id> --wait` exits `0` (`ready`/`reviewed`), `2` (still running), `1` (failed — check `--why` and stop; only run `drive --resume` on request), and `3` (unreadable run). If `drive` reports `nothing to curate` or `locked`, there is no new run to review.
-- **Empty runs auto-close:** If verification leaves zero non-skip drafts, the driver runs `apply --yes none` and `commit` itself and records `closed` in `status.json` instead of leaving a `ready` run waiting for review.
+- **Empty runs auto-close:** If verification leaves zero non-skip drafts, the driver prints every dropped item with its reason (including `no-lesson`), then runs `apply --yes none` and `commit` itself and records `closed` in `status.json` instead of leaving a `ready` run waiting for review.
 
 ??? info "Audit metrics (`curate-*`) and spec sources"
     | `curate-*` code | Question it measures |
@@ -313,7 +319,7 @@ Run these commands at the repo holding `bin/bank.mjs`.
 
     `curate-review-seconds-per-draft` is in the audit spec but has no dedicated measuring script in `bin/feature/audit/measure/` yet.
 
-    **Sources:** `docs/map/curate.md`, `prompts/commands/curate/SKILL.md`, `bin/entity/log-list.mjs` (`readSessionPids`, `sessionEnded`, `logState`), `config/defaults.json` (`curate`, `windows`, `timeouts`), `bin/feature/curate/bg.mjs` (`pick`, `gate`, `curateBg`), `bin/feature/curate/prep.mjs` (`parseOptions`, `collectEntries`, `classifyUnits`, `packBatches`, `writeRun`), `bin/entity/run-state.mjs` (`STATES`, `runState`, `openRuns`, `recentFailure`), `bin/feature/curate/driver.mjs` (`prepStep`, `resumeStep`, `verifyStep`), `bin/feature/curate/apply.mjs` (`mergeApplyLog`, `recoverApply`, `reviewDrops`, `buildPlan`, `writeDrafts`, `recordDeclines`, `applyChosen`, `draftWrite`, `apply`), `bin/feature/curate/archive.mjs` (`readOutcomes`, `holdUnresolvedReports`, `holdUnresolvedDrafts`, `holdUnitPairs`, `archiveOne`), `bin/feature/curate/commit.mjs` (`skipDecisions`, `outcomesOf`, `hasUndecidedDraft`, `decisionsOf`, `recordSkips`, `archiveResolved`, `commitMessage`), `docs/spec/audit/instruments.md`.
+    **Sources:** `docs/map/curate.md`, `prompts/commands/curate/SKILL.md`, `bin/entity/log-list.mjs` (`readSessionPids`, `sessionEnded`, `logState`), `config/defaults.json` (`curate`, `windows`, `timeouts`), `bin/feature/curate/bg.mjs` (`pick`, `gate`, `curateBg`), `bin/feature/curate/prep.mjs` (`parseOptions`, `collectEntries`, `classifyUnits`, `packBatches`, `writeRun`), `bin/entity/run-state.mjs` (`STATES`, `runState`, `openRuns`, `recentFailure`), `bin/feature/curate/driver.mjs` (`prepStep`, `resumeStep`, `verifyStep`, `printDrops`, `closeEmptyRun`, `failedAtCommit`), `bin/feature/bank/sync.mjs` (`clearStaleIndexLock`, `acquireSyncLock`), `bin/feature/curate/apply.mjs` (`mergeApplyLog`, `recoverApply`, `reviewDrops`, `buildPlan`, `writeDrafts`, `recordDeclines`, `applyChosen`, `draftWrite`, `apply`), `bin/feature/curate/archive.mjs` (`readOutcomes`, `holdUnresolvedReports`, `holdUnresolvedDrafts`, `holdUnitPairs`, `archiveOne`), `bin/feature/curate/commit.mjs` (`skipDecisions`, `outcomesOf`, `hasUndecidedDraft`, `decisionsOf`, `recordSkips`, `archiveResolved`, `commitMessage`), `docs/spec/audit/instruments.md`.
 
 ## Glossary
 

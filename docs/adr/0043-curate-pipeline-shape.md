@@ -61,6 +61,8 @@
    > Update (2026-12-12): `curate.backend` selects `claude` (default) or `agy` (`agy -p --sandbox`, Antigravity CLI). Both go through the same start gate (agy refuses `no-agy`), the same driver preflight (agy: `agy models` lists the three configured models) and a Read scope for the bank; the scope is enforced on claude and not on agy (a live probe read outside the allow entries). agy has no dollar cap; its cap is the agy quota. Owner decision: `~/bank/work/luna-bank-framework/docs/lbf-151-weekend-system-audit/2026-12-12-owner-decisions-decision.md`.
 
    > Update (2026-12-23, LBF-348): the default of `curate.backend` is now `agy` (extractor `gemini-4-hydrogen-high`, drafter `gemini-4-neon-medium`); an explicit `BANK_CURATE_BACKEND=claude` still selects the claude runner.
+
+   > Update (2026-12-23, LBF-355): the runner's bank-wide mtime scan after an agy role call (`findOutOfRunWrites`) is removed: a bank write by another process during the call failed the role, and the scan could not tell agy's write from any other writer. An agy write outside the run dir still fails the call through the macOS `sandbox-exec` profile (`bin/infra/agy-sandbox.mjs` denies `file-write*` outside the write dirs) and the `write_file`/`edit_file` stream watch (`agyStuckWatch`).
    - Rejected a runner per CLI: three sandbox stories, opencode cannot disable plugins (`bg-report:137`); agy is the exception because it is in live use (the last 4 runs used it) and the one seam carries it.
    - Rejected `opencode run`: path scoping and cost unverified, fixes no observed cause (`headless-report:49`).
    - Rejected `pi -p` json: reported success on an error stop (`headless-report:50`).
@@ -80,6 +82,8 @@
     - Rejected one ready run alone: no rule for edits made while it waits (`wf/03:27`).
     - Rejected re-reading bank targets before archiving: apply's copy already proves it (`wf/04:64`).
 12. **Integrity checks:** a failing role gets one retry with its errors before the run fails; repair and verify detail lives in `curator.md` "10. Repair and verify" (`wf/04:26-32,40-41`).
+
+    > Update (2026-12-23, LBF-355): a closing run now prints every dropped lesson with its reason (all validate drops: `no-lesson`, `unknown-project:<s>`, `invalid: <problem>`, plus `apply/dropped.json` entries), and `bank curate status <run> --why` prints a `drops` section for any run state, because a run that closed after drops left the owner no reason. A run that failed only at `commit` with 0 non-skip drafts can finish without curating again: `bank curate drive --resume <run>` skips preflight and the curate steps (no role or step call) and runs only `apply --yes none` then `commit`, and `apply --yes none` / `commit` reruns are allowed; other failed runs, or failed-at-commit runs with a non-skip draft, stay refused.
     - Rejected no retry: a model-fixable shape error would restart the whole run (`wf/04:64`).
     - Rejected retrying only the named entries: new merge logic (`wf/04:64`).
     - Rejected log-change checks at three stages or at commit: the user accepts missed mid-run updates (`wf/04:64`).
@@ -94,6 +98,8 @@
     - Rejected: reading only `git diff` of a recreated log - misses stubs and renames (`curate-reread:14`).
     - Rejected: `/curate --now` - cannot tell a finished log from a live one (`session-close-curate:32`).
 14. **Commit:** one run commits one project's logs in one `curate:` commit through `bank sync`; `bank check` problems warn and never halt (`curator.md:345`; `bin/feature/curate/commit.mjs:119-122`), because a bank file on disk is already live (`curate-protocol-review:150`); a possible secret is held back from the commit (`curator.md:357`).
+
+    > Update (2026-12-23, LBF-355): `bank sync` removes a `.git/index.lock` older than `sync.index_lock_stale_ms` (default 60000 ms) only when no git process works in the bank, printing one stderr line `bank sync: removed stale .git/index.lock`; a fresh lock or a lock held while a git process works in the bank is left in place (sync still exits 0 on the commit-failed line), because a killed sync left the bank unable to commit. Concurrent syncs serialize through the bank's `.cache/sync/bg.lock`: a second waits up to `timeouts.lock_wait_ms`, then prints `bank sync: another sync is running, skipped` and exits 0, because two syncs raced on the same index.
     - Rejected options: rationale not recorded.
 
 15. **Project scope: curate owns `knowledge/` and `rules/` of every project, and a claim for an unknown project is dropped as `unknown-project`:** sessions write points about other projects, so one run cannot be bound to one project's files (`curate-protocol-review:149,153,171-173`; `curator.md:21`).
