@@ -9,6 +9,7 @@ import { writeJson } from '../../infra/util.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { claimScopes } from './reports.mjs';
 /**
  * @param {{ path: string }} a
  * @param {{ path: string }} b
@@ -24,12 +25,13 @@ export function curateInputs(R, _ctx, opts = {}) {
   const F = runFiles(R.dir);
   mkdirSync(dirname(F.index), { recursive: true });
   const led = readLedger();
+  const claimProjs = claimScopes(R);
   const rules = [];
-  for (const scope of [...new Set(['global', R.project].filter(Boolean))])
+  for (const scope of [...new Set(['global', R.project, ...claimProjs].filter(Boolean))])
     for (const [path, p] of /** @type {Array<[string, { fm?: { summary?: string } }]>} */ (rulesOf(scope))) rules.push({ path, summary: p.fm?.summary || '' });
   rules.sort(byPath);
   writeJson(F.rules, rules);
-  const scopes = /** @type {string[]} */ ([...new Set([R.project, 'global'].filter(Boolean))]);
+  const scopes = [...new Set([R.project, 'global', ...claimProjs].filter(Boolean))];
   const index = scopes.flatMap(scope => {
     const items = indexItems(scope, Infinity);
     return items.length ? [`## ${scope}`, ...items] : [];
@@ -41,7 +43,7 @@ export function curateInputs(R, _ctx, opts = {}) {
     skillsHome: opts.skillsHome ?? skillsHome(),
     systemDir: opts.systemDir ?? SYSTEM_SKILLS_DIR,
     frameworkDir: opts.frameworkDir ?? [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR],
-  }, BANK, R.project);
+  }, BANK, scopes);
   const allowed = skills.filter(s => !s.includes(' | system | ')).map(s => {
     const parts = s.split(' | ');
     if (parts[1] === 'framework') parts[2] = realOrSelf(parts[2]);

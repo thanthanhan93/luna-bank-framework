@@ -397,10 +397,26 @@ function markReady(S, { cost, unknown, total, round, mark }, drafts) {
 }
 
 /**
+ * Drops of a closing run, printed before its apply and commit: drafts dropped by
+ * verify --final or apply, and validate input drops of an unknown project.
+ * @param {DriverState} S
+ */
+function printDrops(S) {
+  const F = runFiles(/** @type {string} */ (S.runDir));
+  for (const x of slurp(F.dropped, /** @type {Array<Record<string, unknown>>} */ ([]))) {
+    if (x?.target) console.log(`dropped ${x.target}: ${x.reason}`);
+  }
+  for (const x of slurp(F.drops, /** @type {Array<Record<string, unknown>>} */ ([]))) {
+    if (typeof x?.reason === 'string' && x.reason.startsWith('unknown-project:')) console.log(`dropped ${x.reason} ${x.id}: ${x.claim}`);
+  }
+}
+
+/**
  * @param {DriverState} S
  * @param {{ cost: Record<CurateRole, number>, unknown: { n: number }, total: () => number, round: (n: number) => number, mark: Record<string, unknown> }} ctx
  */
 function closeEmptyRun(S, { cost, unknown, total, round, mark }) {
+  printDrops(S);
   const a = S.curate('apply', '--run', /** @type {string} */ (S.id), '--yes', 'none');
   if (a.code !== 0) return S.fail('apply', why(a));
   const c = S.curate('commit', '--run', /** @type {string} */ (S.id));

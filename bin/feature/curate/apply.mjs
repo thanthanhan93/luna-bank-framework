@@ -8,7 +8,7 @@ import { readJson } from '../../infra/util.mjs';
 import { safePath } from '../../infra/fs.mjs';
 import { gitMs } from '../../infra/git.mjs';
 import { fromProblem } from './verify.mjs';
-import { lessonGroups, groupSrc, reportSrc } from './reports.mjs';
+import { lessonGroups, groupSrc, reportSrc, claimScopes } from './reports.mjs';
 import { writeReceipt } from './archive.mjs';
 import { sha256, replaceFile, publishNew, removeIfSha } from './publish.mjs';
 import { layerOf, skillName, setDraftFm } from './target.mjs';
@@ -131,7 +131,8 @@ function reviewDrops(R, ctx) {
   const prevDrops = existsSync(dropFile) ? readJson(dropFile) : [];
   const priorTargets = new Set((Array.isArray(prevDrops) ? prevDrops : []).map((/** @type {{ target: string }} */ d) => d.target));
   const own = ownTargets(R);
-  const gone = drafts.filter((/** @type {DraftEntry} */ d) => !d.skip && layerOf(d.target, R.project) && !own.has(d.target) && (priorTargets.has(d.target) || changedSince(R, ctx, d.target)));
+  const cs = claimScopes(R);
+  const gone = drafts.filter((/** @type {DraftEntry} */ d) => !d.skip && layerOf(d.target, R.project, cs) && !own.has(d.target) && (priorTargets.has(d.target) || changedSince(R, ctx, d.target)));
   if (!gone.length) return;
 
   const dropMap = new Map((Array.isArray(prevDrops) ? prevDrops : []).map(r => [r.target, r]));
@@ -182,7 +183,7 @@ function showDrafts(R, ctx) {
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
     if (d.from) console.log(`from: ${d.from}`);
-    if (layerOf(d.target, R.project) === LAYER.skill && d.description) console.log(`description: ${d.description}`);
+    if (layerOf(d.target, R.project, claimScopes(R)) === LAYER.skill && d.description) console.log(`description: ${d.description}`);
     if (d.quote) console.log(`quote: ${d.quote}`);
     if (lg.get(d.target)?.[0]) console.log(`src: ${groupSrc(lg, d.target)}`);
     if (d.declined_before) {
@@ -234,7 +235,7 @@ function loadDrafts(R, draftsFile) {
   /** @type {DraftEntry[]} */
   const nonSkip = drafts.filter((/** @type {DraftEntry} */ d) => !d.skip);
   for (const d of nonSkip) {
-    if (!d.target || !layerOf(d.target, R.project)) {
+    if (!d.target || !layerOf(d.target, R.project, claimScopes(R))) {
       console.error(
         `bank: curate apply: target path outside rules/ or skills/<scope>/<name>/SKILL.md: ${d.target}`,
       );
@@ -354,7 +355,7 @@ function recordDeclines(R, plan, lg, now) {
     if (accept) continue;
     declined.push({ target: d.target, reason, ...stamps(R, Date.now()) });
     declinedRows.push({
-      layer: layerOf(d.target, R.project),
+      layer: layerOf(d.target, R.project, claimScopes(R)),
       target: d.target,
       kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
       summary: d.summary || '',
@@ -418,7 +419,7 @@ function draftWrite(R, ctx, d, now) {
   const dest = join(BANK, d.target);
   const existed = existsSync(dest);
   const old = existed ? readFileSync(dest, 'utf8') : '';
-  const kind = layerOf(d.target, R.project);
+  const kind = layerOf(d.target, R.project, claimScopes(R));
   const content = setDraftFm(raw, old, kind === LAYER.skill
     ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source: d.quote || '', ...(d.match_command ? { 'match-command': quoteMatchCommand(d.match_command) } : {}) }
     : { source: d.quote || '', summary: d.summary || '' }, now);

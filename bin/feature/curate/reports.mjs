@@ -1,14 +1,30 @@
 // Curate run reports, group resolution, and commit summary lines.
 import { runFiles } from '../../entity/run.mjs';
 import { existsSync } from 'node:fs';
-import { readJson } from '../../infra/util.mjs';
+import { readJson, tryJson } from '../../infra/util.mjs';
 import { logOf } from '../../entity/log.mjs';
+import { projectList } from '../../entity/project.mjs';
+import { BANK } from '../../infra/roots.mjs';
 import { skillName } from './target.mjs';
 
 /**
  * @typedef {{ src: string, path: string, outcome: string }} CurateDraft
  * @typedef {{ dir?: string, units?: Array<{ log: string, stub?: string | null }>, noise?: string[] }} CurateRunState
  */
+
+/**
+ * Scopes of this run's lesson claims that are real bank projects; layerOf allows
+ * `global` and the run project on its own, so they are never emitted here.
+ * @param {{ dir: string }} R
+ * @param {string} [bank]
+ * @returns {string[]}
+ */
+export function claimScopes(R, bank = BANK) {
+  const claims = tryJson(runFiles(R.dir).claimsLesson);
+  if (!Array.isArray(claims)) return [];
+  const projects = new Set(projectList(bank));
+  return [...new Set(claims.map(c => c?.scope).filter(s => typeof s === 'string' && projects.has(s)))];
+}
 
 /**
  * @param {Map<string, unknown>} lg

@@ -47,6 +47,7 @@ export function statusUnreadable(runDir) {
 export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
+  if (s.state === STATES.closed) return STATES.closed;
   if (existsSync(runFiles(runDir).committed)) return s.state === STATES.closed ? STATES.closed : STATES.reviewed;
   if (s.state === STATES.running) return now - s.at > cfg('curate.lock_stale_ms') ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;

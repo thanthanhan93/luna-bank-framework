@@ -348,6 +348,7 @@ test('commit: an approved cross-project skill path commits', () => {
   const T = 'skills/other/n/SKILL.md';
   putIn(runFiles(x.d).drafts, JSON.stringify([{ target: T, src: x.A }]));
   putIn(runFiles(x.d).apply, JSON.stringify({ applied: [{ target: T, kind: 'skill', status: 'new' }], declined: [], vetoed: [] }));
+  putIn(runFiles(x.d).summary, 'verified\n');
   put(x.b, T, '---\nname: n\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0);
   const r = commitC(x.b, x.id);
   assert.equal(r.status, 0, r.stdout + r.stderr);

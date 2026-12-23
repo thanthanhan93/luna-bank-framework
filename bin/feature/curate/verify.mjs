@@ -13,6 +13,7 @@ import { SKILL_DESC_MAX, matchCommandProblem } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { resolveRepoPath } from '../../entity/note.mjs';
+import { projectList } from '../../entity/project.mjs';
 import { execFileSync } from 'node:child_process';
 import { gitMs } from '../../infra/git.mjs';
 import { layerOf, setDraftFm } from './target.mjs';
@@ -163,7 +164,7 @@ function checkInputDrops(R, { warn }) {
  * @param {VerifyDraft} d
  * @param {{ draftTargets: Set<string>, seenLessonIds: Set<string>, lessonClaimIds: Set<string>, lessonClaims: LessonClaim[], lessonScopes: Map<string, string> }} state
  */
-function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes }) {
+function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes, bankProjects }) {
   const p = R.project;
   const { mark, warn, dFormat, dItem, dOmit } = S;
   mark(typeof d?.target === 'string' ? d.target : undefined);
@@ -171,6 +172,8 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
     dFormat(`bad draft entry: ${JSON.stringify(d)}`);
     return;
   }
+  const draftScopes = [...new Set((Array.isArray(d.claims) ? d.claims : [])
+    .map(id => lessonScopes.get(id)).filter(s => typeof s === 'string' && bankProjects.has(s)))];
   if (draftTargets.has(d.target)) {
     dItem(`duplicate draft target ${d.target}`);
   }
@@ -192,7 +195,7 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
   if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
     dOmit(`draft ${d.target}: decline_hint missing`);
   }
-  const layer = layerOf(d.target, p);
+  const layer = layerOf(d.target, p, draftScopes);
   if (layer === null) {
     dItem(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
     return;
@@ -322,6 +325,7 @@ function checkDrafts(R, S) {
     const lessonClaims = existsSync(dlf) ? readJson(dlf) : [];
     const lessonClaimIds = new Set(lessonClaims.map((/** @type {LessonClaim} */ x) => x?.id).filter(Boolean));
     const lessonScopes = new Map(lessonClaims.map((/** @type {LessonClaim} */ c) => [c.id, c.scope]));
+    const bankProjects = new Set(projectList(BANK));
     if (!existsSync(dff)) {
       if (lessonClaimIds.size) dFormat('drafts.json missing');
     } else {
@@ -334,7 +338,7 @@ function checkDrafts(R, S) {
       } else {
         const draftTargets = new Set();
         const seenLessonIds = new Set();
-        for (const d of drafts) checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes });
+        for (const d of drafts) checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes, bankProjects });
         mark();
         for (const id of lessonClaimIds) {
           if (!seenLessonIds.has(id)) {
