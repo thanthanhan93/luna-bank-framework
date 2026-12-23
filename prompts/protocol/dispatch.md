@@ -28,6 +28,8 @@ The `lead` column names the CLI that runs each item lead; the `lead` row of `pro
 | company | opencode | opencode | opencode | opencode |
 | claude-only | claude | claude | claude | claude |
 
+- `thinker` uses the same CLI as `reviewer` in each preset.
+
 - `cheap` (default): personal projects.
 - `company`: company projects.
 - `claude-only`: on the owner's request.

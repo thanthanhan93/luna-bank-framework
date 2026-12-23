@@ -33,7 +33,7 @@ To start a worker, use `orca orchestration worker-start`; these commands are for
 - Unset `ORCA_TERMINAL_HANDLE` and `ORCA_AGENT_LAUNCH` unless the run must start workers.
 - Parse `stream-json` by script: per-step lines carry `step_type`, and the final line is `{"event":"result","result":{"response":...,"status":"SUCCESS","usage":{...}}}`.
 - Set `BANK_DUMP_EVENTS=<dir>` to record each raw hook payload (`adapters/agy/README.md`).
-- Known gaps: `invoke_subagent` children receive no bank context until `agy-subagent-bank-context` lands; `agy` has no `PreCompact`, so `pre-compact` guards do not run.
+- Known gaps: `agy` has no `PreCompact`, so `pre-compact` guards do not run (`invoke_subagent` bank context and `Stop` ledger hooks are active per `adapters/agy/README.md`).
 
 ## Batches
 - Run each sample as its own background shell task; never start a second copy of a batch still running.

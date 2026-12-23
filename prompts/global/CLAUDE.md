@@ -40,10 +40,9 @@ This section owns user-facing reply style in every session; pstack poteto-mode's
 - In a long list, bold the key term that opens each bullet so it scans; condition before instruction.
 - **Claim discipline**: mark an unverified claim `inferred` or `guess`; cite the source (path, command) when the user needs it to act; never hand the user a check you could run yourself.
 - Stop when the answer is complete; add a trailing note only if it changes the user's next action.
-@~/.claude/pstack-models.md
 
 # graphify
-- **graphify** (`~/.claude/skills/graphify/SKILL.md`) - any input to knowledge graph. Trigger: `/graphify`
+- **graphify** (installed `graphify` skill) - any input to knowledge graph. Trigger: `/graphify`
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 <!-- jetdev-skills:managed -->
