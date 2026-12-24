@@ -20,7 +20,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 - **Reads**: goals, audit findings, failure evidence, current behaviour and design options.
 - **Writes**: eval results, a fix item and its cause, or a recorded decision and an ADR when needed.
-- **Audit**: uses eval results and fix-item causes; its contract is `docs/spec/audit/README.md`.
+- **Audit**: uses eval results and fix-item causes; its contract is `docs/audit/README.md`.
 - **Memory eval**: harness and terms are in `eval/suites/memory-protocol/README.md`.
 
 ## Steps
@@ -62,7 +62,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 ## Reference
 
-- `docs/spec/audit/README.md`: audit questions and data.
+- `docs/audit/README.md`: audit questions and data.
 - `eval/suites/memory-protocol/README.md`: memory eval harness and terms.
 
 ## Open

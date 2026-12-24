@@ -14,7 +14,7 @@ The framework has three parts, one goal each (owner, 2026-11-14; goals in `docs/
 - **orchestrate:** runs every kind of work with coding agents from a request to its deliverable.
 
 A part has one goal and its own measures; a component inside a part has its own spec, ADRs and map, and shares the part's goal and measures.
-How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval, diagnosis and design review in `docs/spec/practices/README.md`.
+How parts are checked is not a part: audits in `docs/audit/README.md`; eval, diagnosis and design review in `docs/spec/practices/README.md`.
 
 ## How to read it
 
@@ -28,7 +28,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 ## bank-memory
 
 - **Goal:** `docs/goals.md` "bank-memory".
-- **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2"; recorded today: rule eval pass rate (`eval/suites/memory-protocol/run.mjs`) and search recall@k, hit@1, MRR (`eval/suites/search/search.mjs`).
+- **Measure:** defined per success line in `docs/audit/README.md` "Piece 2"; recorded today: rule eval pass rate (`eval/suites/memory-protocol/run.mjs`) and search recall@k, hit@1, MRR (`eval/suites/search/search.mjs`).
 - **Baseline:** partial, rule eval 77/81 on 2026-10-24 (`eval/suites/memory-protocol/README.md`); no search eval baseline recorded.
 - **Bar:** missing.
 
@@ -65,7 +65,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 - **Spec:** `docs/spec/memory/curator.md`.
 - **ADRs:** `docs/adr/0033-curate-trace-and-signals.md`, `0035-session-error-signals.md`, `0037-layer-membership-definitions.md`, `0040-rule-skill-boundary-retrieval-reachability.md`, `0043-curate-pipeline-shape.md`.
 - **Map:** `docs/map.md`.
-- **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2"; not yet computed.
+- **Measure:** defined per success line in `docs/audit/README.md` "Piece 2"; not yet computed.
 - **Baseline:** missing.
 - **Bar:** missing.
 
@@ -75,7 +75,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 - **Spec:** `docs/spec/orchestrate/README.md`; behaviour owners are pstack `poteto-mode`, `prompts/pstack/bank.md`, `prompts/pstack/models.md`, `prompts/bots/bot.md`, `prompts/commands/lead/SKILL.md`, `prompts/protocol/dispatch.md`, `prompts/protocol/backlog.md` and `prompts/agents/`.
 - **ADRs:** `docs/adr/0045-orchestrator-picks-per-unit-effort.md`; `docs/adr/0042-orchestrate-one-item-loop.md` is superseded (the orchestrate skill family is archived).
 - **Map:** `docs/map.md` "Annotated directory tree" (`prompts/pstack/`, `prompts/agents/`).
-- **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2"; not yet computed.
+- **Measure:** defined per success line in `docs/audit/README.md` "Piece 2"; not yet computed.
 - **Baseline:** partial, one day: about $374 in the top sessions, about 25-35% avoidable waste (bank `work/luna-bank-framework/backlog/session-cost-discipline.md` Notes).
 - **Bar:** missing.
 
