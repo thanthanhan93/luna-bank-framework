@@ -93,7 +93,7 @@ function agyTimeMs(value) {
   return Number.isFinite(ms) ? ms : NaN;
 }
 
-function readJsonl(file) {
+function readJsonl(file, onLineIssue = () => {}) {
   let raw;
   try { raw = readFileSync(file, 'utf8'); }
   catch (e) { throw fail(file, e); }
@@ -104,8 +104,8 @@ function readJsonl(file) {
     if (!line.trim()) continue;
     let o;
     try { o = JSON.parse(line); }
-    catch (e) { throw fail(`${file}:${i + 1}`, e); }
-    if (!o || typeof o !== 'object' || Array.isArray(o)) throw fail(`${file}:${i + 1}`, new Error('malformed JSONL record'));
+    catch (e) { onLineIssue(`line ${i + 1}: ${/** @type {Error} */ (e).message}`); continue; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) { onLineIssue(`line ${i + 1}: malformed JSONL record`); continue; }
     out.push(o);
   }
   return out;
@@ -134,14 +134,17 @@ function orcaProjectsDirs(home) {
   return out;
 }
 
-function readClaudeFile(file, inGroup, sinceMs) {
+function readClaudeFile(file, inGroup, sinceMs, retryClaude = new Set(), onIssue = () => {}) {
   let st;
   try { st = statSync(file); }
   catch (e) { throw fail(file, e); }
-  if (!st.isFile() || st.mtimeMs < sinceMs) return [];
-  const recs = readJsonl(file);
+  const retried = retryClaude.has(file);
+  if (!st.isFile() || (!retried && st.mtimeMs < sinceMs)) return [];
+  const lineIssues = [];
+  const recs = readJsonl(file, reason => lineIssues.push(reason));
   const cwd = (recs.find(r => typeof r.cwd === 'string') || {}).cwd || '';
   if (!cwd || !inGroup(cwd)) return [];
+  for (const reason of lineIssues) onIssue({ cli: 'claude', sid: file, cwd, reason });
   const out = [];
   let before = '';
   for (const r of recs) {
@@ -160,7 +163,7 @@ function readClaudeFile(file, inGroup, sinceMs) {
   return out;
 }
 
-function readClaudeRows(roots, inGroup, sinceMs) {
+function readClaudeRows(roots, inGroup, sinceMs, retryClaude = new Set(), onIssue = () => {}) {
   const out = [];
   for (const root of roots || []) {
     let entries;
@@ -177,13 +180,13 @@ function readClaudeRows(roots, inGroup, sinceMs) {
         if (missing(e)) continue;
         throw fail(dir, e);
       }
-      for (const f of files) out.push(...readClaudeFile(join(dir, f), inGroup, sinceMs));
+      for (const f of files) out.push(...readClaudeFile(join(dir, f), inGroup, sinceMs, retryClaude, onIssue));
     }
   }
   return out;
 }
 
-function readOpencodeRows(dbPath, inGroup, sinceMs) {
+function readOpencodeRows(dbPath, inGroup, sinceMs, retryOpencode = new Set(), onIssue = () => {}) {
   if (!dbPath) return [];
   try { statSync(dbPath); }
   catch (e) {
@@ -196,6 +199,15 @@ function readOpencodeRows(dbPath, inGroup, sinceMs) {
   try {
     db = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(dbPath, { readOnly: true });
     const sessions = db.prepare("select s.id, s.directory from session_v2 s where s.parent_id is null and exists (select 1 from session_message m where m.session_id = s.id and m.type in ('user','assistant') and m.time_created >= ?)").all(sinceMs);
+    if (retryOpencode.size) {
+      const seenSids = new Set(sessions.map(s => s.id));
+      const stmt = db.prepare('select id, directory from session_v2 where id = ? and parent_id is null');
+      for (const rid of retryOpencode) {
+        if (seenSids.has(rid)) continue;
+        const row = stmt.get(rid);
+        if (row) { sessions.push(row); seenSids.add(rid); }
+      }
+    }
     for (const s of sessions) {
       if (!s.directory || !inGroup(s.directory)) continue;
       const msgs = db.prepare("select type, time_created as ms, data from session_message where session_id = ? and type in ('user','assistant') order by time_created, id").all(s.id);
@@ -203,7 +215,7 @@ function readOpencodeRows(dbPath, inGroup, sinceMs) {
       for (const m of msgs) {
         let j;
         try { j = JSON.parse(m.data); }
-        catch (e) { throw new Error(`session ${s.id}: ${/** @type {Error} */ (e).message}`); }
+        catch (e) { onIssue({ cli: 'opencode', sid: s.id, cwd: s.directory, reason: `message parse failed: ${/** @type {Error} */ (e).message}` }); continue; }
         const text = j?.text ?? textOf(j?.content);
         if (!text) continue;
         if (m.type === 'assistant') { before = String(text); continue; }
@@ -286,7 +298,7 @@ function readAgyRows(agyPath, inGroup, sinceMs, retrySids = new Set(), onIssue =
       catch (e) { throw new Error(`transcript ${file}: ${/** @type {Error} */ (e).message}`); }
       if (!retried && st.mtimeMs < sinceMs) continue;
       let before = '';
-      for (const rec of readJsonl(file)) {
+      for (const rec of readJsonl(file, reason => onIssue({ cli: 'agy', sid: c.conversation_id, cwd, reason }))) {
         const text = textOf(rec.content);
         if (rec.type === 'PLANNER_RESPONSE') { if (text) before = text; continue; }
         if (rec.type !== 'USER_INPUT' || !text) continue;
@@ -312,15 +324,19 @@ export function readOwnerMessages({ inGroup, sinceMs = 0, untilMs = Date.now() +
   const db = opencodeDb ?? opencodeDbPath();
   const agy = agyDirPath ?? agyDir();
   const retryKeys = new Set();
+  const retryClaude = new Set();
+  const retryOpencode = new Set();
   const retryAgy = new Set();
   for (const r of Array.isArray(retry) ? retry : []) {
     if (!r || typeof r.cli !== 'string' || typeof r.sid !== 'string') continue;
     retryKeys.add(`${r.cli}\0${r.sid}`);
-    if (r.cli === 'agy') retryAgy.add(r.sid);
+    if (r.cli === 'claude') retryClaude.add(r.sid);
+    else if (r.cli === 'opencode') retryOpencode.add(r.sid);
+    else if (r.cli === 'agy') retryAgy.add(r.sid);
   }
   const rows = [
-    ...readClaudeRows(roots, inGroup, sinceMs),
-    ...readOpencodeRows(db, inGroup, sinceMs),
+    ...readClaudeRows(roots, inGroup, sinceMs, retryClaude, onIssue),
+    ...readOpencodeRows(db, inGroup, sinceMs, retryOpencode, onIssue),
     ...readAgyRows(agy, inGroup, sinceMs, retryAgy, onIssue),
   ];
   const inWindow = rows.filter(r => Number.isFinite(r.ms) && r.ms <= untilMs && (r.ms >= sinceMs || retryKeys.has(`${r.cli}\0${r.sid}`)));

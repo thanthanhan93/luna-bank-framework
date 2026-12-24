@@ -942,3 +942,98 @@ test('readOwnerMessages keeps a typed/human XML-prefixed owner message from a Cl
   });
   assert.deepEqual(msgs.map(m => m.msg), [text]);
 });
+
+test('readOwnerMessages skips a cut last line in Claude and agy transcripts, reports issues only in group, and retries them', () => {
+  const base = tmp('owner-msg-cut-');
+  const root = join(base, 'projects');
+  const dir = join(root, 'p');
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const inGroupFile = join(dir, 'in-group.jsonl');
+  const outGroupFile = join(dir, 'out-group.jsonl');
+  const validClaude = JSON.stringify({ type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', message: { content: 'valid claude line' } });
+  const validOther = JSON.stringify({ type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/other', message: { content: 'other repo line' } });
+  writeFileSync(inGroupFile, `${validClaude}\n{"type":"user","cwd":"/repo","message":`);
+  writeFileSync(outGroupFile, `${validOther}\n{"broken":`);
+
+  const agy = join(base, 'agy');
+  mkdirSync(agy, { recursive: true });
+  const db = new DatabaseSync(join(agy, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  db.prepare('insert into conversation_summaries values (?,?,?)').run('c1', JSON.stringify(['/repo']), '');
+  db.close();
+  const logs = join(agy, 'brain', 'c1', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  const agyFile = join(logs, 'transcript.jsonl');
+  const validAgy = JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 50000).toISOString(), content: '<USER_REQUEST>valid agy line</USER_REQUEST>' });
+  writeFileSync(agyFile, `${validAgy}\n{"type":"USER_INPUT","content":`);
+
+  const issues1 = [];
+  const msgs1 = readOwnerMessages({
+    inGroup: cwd => cwd === '/repo',
+    sinceMs: now - 120000,
+    untilMs: now + 60000,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+    onIssue: i => issues1.push(i),
+  });
+  assert.deepEqual(msgs1.map(m => m.msg), ['valid claude line', 'valid agy line']);
+  assert.equal(issues1.length, 2);
+  assert.equal(issues1.some(i => i.cli === 'claude' && i.sid === inGroupFile && /line 2/.test(i.reason)), true);
+  assert.equal(issues1.some(i => i.cli === 'claude' && i.sid === outGroupFile), false);
+  assert.equal(issues1.some(i => i.cli === 'agy' && i.sid === 'c1' && /line 2/.test(i.reason)), true);
+
+  const oldSec = (now - 300000) / 1000;
+  utimesSync(inGroupFile, oldSec, oldSec);
+  utimesSync(agyFile, oldSec, oldSec);
+  const laterLine = JSON.stringify({ type: 'user', timestamp: new Date(now - 40000).toISOString(), cwd: '/repo', message: { content: 'retried claude line' } });
+  const laterAgy = JSON.stringify({ type: 'USER_INPUT', created_at: new Date(now - 30000).toISOString(), content: '<USER_REQUEST>retried agy line</USER_REQUEST>' });
+  writeFileSync(inGroupFile, `${validClaude}\n${laterLine}\n`);
+  writeFileSync(agyFile, `${validAgy}\n${laterAgy}\n`);
+  utimesSync(inGroupFile, oldSec, oldSec);
+  utimesSync(agyFile, oldSec, oldSec);
+
+  const issues2 = [];
+  const msgs2 = readOwnerMessages({
+    inGroup: cwd => cwd === '/repo',
+    sinceMs: now,
+    untilMs: now + 60000,
+    claudeRoots: [root],
+    opencodeDb: join(base, 'missing.db'),
+    agyDirPath: agy,
+    retry: issues1,
+    onIssue: i => issues2.push(i),
+  });
+  assert.deepEqual(msgs2.map(m => m.msg), ['valid claude line', 'valid agy line', 'retried claude line', 'retried agy line']);
+  assert.deepEqual(issues2, []);
+});
+
+test('readOwnerMessages skips a malformed opencode message record, reports issue, and keeps valid messages', () => {
+  const base = tmp('owner-msg-oc-cut-');
+  const dbPath = join(base, 'opencode.db');
+  const now = Date.now();
+  const db = new DatabaseSync(dbPath);
+  db.exec('create table session_v2 (id text primary key, directory text, parent_id text)');
+  db.exec('create table session_message (id text primary key, session_id text, type text, time_created integer, data text)');
+  db.prepare('insert into session_v2 values (?,?,?)').run('s1', '/repo', null);
+  db.prepare('insert into session_message values (?,?,?,?,?)').run('m1', 's1', 'user', now - 60000, JSON.stringify({ text: 'valid opencode line' }));
+  db.prepare('insert into session_message values (?,?,?,?,?)').run('m2', 's1', 'user', now - 50000, '{"text":');
+  db.close();
+
+  const issues = [];
+  const msgs = readOwnerMessages({
+    inGroup: cwd => cwd === '/repo',
+    sinceMs: now - 120000,
+    untilMs: now + 60000,
+    claudeRoots: [],
+    opencodeDb: dbPath,
+    agyDirPath: join(base, 'missing-agy'),
+    onIssue: i => issues.push(i),
+  });
+  assert.deepEqual(msgs.map(m => m.msg), ['valid opencode line']);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].cli, 'opencode');
+  assert.equal(issues[0].sid, 's1');
+  assert.equal(issues[0].cwd, '/repo');
+});
