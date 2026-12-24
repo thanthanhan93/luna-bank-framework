@@ -14,7 +14,7 @@ The framework has three parts, one goal each (owner, 2026-11-14; goals in `docs/
 - **orchestrate:** runs every kind of work with coding agents from a request to its deliverable.
 
 A part has one goal and its own measures; a component inside a part has its own spec, ADRs and map, and shares the part's goal and measures.
-How parts are checked is not a part: audits in `docs/audit/README.md`; eval, diagnosis and design review in `docs/spec/practices/README.md`.
+How parts are checked is not a part: audits in `docs/audit/README.md`; eval in `eval/README.md` and diagnosis fields in `prompts/protocol/backlog.md`.
 
 ## How to read it
 
