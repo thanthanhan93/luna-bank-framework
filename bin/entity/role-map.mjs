@@ -42,7 +42,7 @@ export function isOrcaDispatched({ handle = '', sessionId = '' } = {}) {
   if (!Array.isArray(result?.workers)) return false;
   const structuredId = s ? `structured:${s}` : '';
   return result.workers.some(w =>
-    w?.dispatchStatus === 'dispatched'
+    (w?.dispatchStatus === 'dispatched' || w?.dispatchStatus === 'pending')
     && ((h && (w.agentTerminalHandle === h || w.resource?.terminalHandle === h))
       || (structuredId && w.resource?.endpointIncarnation === structuredId)));
 }

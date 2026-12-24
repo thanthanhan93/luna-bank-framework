@@ -1571,6 +1571,9 @@ ${JSON.stringify({
       workers: [
         { agentTerminalHandle: 'term_no_role', dispatchStatus: 'dispatched' },
         { agentTerminalHandle: 'structworker_abc', dispatchStatus: 'dispatched', resource: { endpointIncarnation: 'structured:abc-123' } },
+        { agentTerminalHandle: 'term_pending', dispatchStatus: 'pending' },
+        { agentTerminalHandle: 'structworker_pending', dispatchStatus: 'pending', resource: { endpointIncarnation: 'structured:pending-123' } },
+        { agentTerminalHandle: 'term_other_pending', dispatchStatus: 'pending', resource: { endpointIncarnation: 'structured:other-999' } },
       ],
     },
   })}
@@ -1613,6 +1616,48 @@ EOF
   assert.equal(spawnBank(['context', 'protocol', '--part', '1'], { env: structuredEnv, cwd: repo }).stdout, '');
   assert.equal(spawnBank(['context', 'glossary'], { env: structuredEnv, cwd: repo }).stdout, '');
   assert.equal(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: structuredEnv, cwd: repo }).stdout, '');
+
+  const pendingWorkerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_pending', ORCA_AGENT_LAUNCH: 'launch-pending' };
+  const pRoleRes = spawnBank(['context', 'role'], { env: pendingWorkerEnv, cwd: repo });
+  assert.equal(pRoleRes.status, 0, pRoleRes.stderr);
+  assert.equal(JSON.parse(pRoleRes.stdout).mode, 'worker');
+  const pRules = spawnBank(['context', 'rules'], { env: pendingWorkerEnv, cwd: repo }).stdout;
+  const pProto = spawnBank(['context', 'protocol'], { env: pendingWorkerEnv, cwd: repo }).stdout;
+  assert.match(pRules, /ME_WORK_MARK/);
+  assert.doesNotMatch(pRules, /ME_REPLY_MARK|ME_DECISION_MARK/);
+  assert.match(pProto, /GUIDE_MARK/);
+  assert.doesNotMatch(pProto, /# Group memory protocol/);
+  assert.equal(spawnBank(['context', 'protocol', '--part', '1'], { env: pendingWorkerEnv, cwd: repo }).stdout, '');
+  assert.equal(spawnBank(['context', 'glossary'], { env: pendingWorkerEnv, cwd: repo }).stdout, '');
+  assert.equal(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: pendingWorkerEnv, cwd: repo }).stdout, '');
+
+  const pendingStructuredEnv = { ...env, ORCA_STRUCTURED_SESSION: '1', ORCA_AGENT_SESSION_ID: 'pending-123' };
+  delete pendingStructuredEnv.ORCA_TERMINAL_HANDLE;
+  delete pendingStructuredEnv.ORCA_AGENT_LAUNCH;
+  assert.equal(JSON.parse(spawnBank(['context', 'role'], { env: pendingStructuredEnv, cwd: repo }).stdout).mode, 'worker');
+  const psRules = spawnBank(['context', 'rules'], { env: pendingStructuredEnv, cwd: repo }).stdout;
+  const psProto = spawnBank(['context', 'protocol'], { env: pendingStructuredEnv, cwd: repo }).stdout;
+  assert.match(psRules, /ME_WORK_MARK/);
+  assert.doesNotMatch(psRules, /ME_REPLY_MARK|ME_DECISION_MARK/);
+  assert.match(psProto, /GUIDE_MARK/);
+  assert.doesNotMatch(psProto, /# Group memory protocol/);
+  assert.equal(spawnBank(['context', 'protocol', '--part', '1'], { env: pendingStructuredEnv, cwd: repo }).stdout, '');
+  assert.equal(spawnBank(['context', 'glossary'], { env: pendingStructuredEnv, cwd: repo }).stdout, '');
+  assert.equal(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: pendingStructuredEnv, cwd: repo }).stdout, '');
+
+  const unmatchedPendingEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_unmatched_pending', ORCA_AGENT_LAUNCH: 'launch-unmatched' };
+  assert.equal(JSON.parse(spawnBank(['context', 'role'], { env: unmatchedPendingEnv, cwd: repo }).stdout).mode, 'main');
+  assert.match(spawnBank(['context', 'glossary'], { env: unmatchedPendingEnv, cwd: repo }).stdout, /ME_REPLY_MARK/);
+  assert.match(spawnBank(['context', 'protocol', '--part', '1'], { env: unmatchedPendingEnv, cwd: repo }).stdout, /# Group memory protocol/);
+  assert.match(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: unmatchedPendingEnv, cwd: repo }).stdout, /INBOX_MARK/);
+
+  const unmatchedPendingStructuredEnv = { ...env, ORCA_STRUCTURED_SESSION: '1', ORCA_AGENT_SESSION_ID: 'unmatched-999' };
+  delete unmatchedPendingStructuredEnv.ORCA_TERMINAL_HANDLE;
+  delete unmatchedPendingStructuredEnv.ORCA_AGENT_LAUNCH;
+  assert.equal(JSON.parse(spawnBank(['context', 'role'], { env: unmatchedPendingStructuredEnv, cwd: repo }).stdout).mode, 'main');
+  assert.match(spawnBank(['context', 'glossary'], { env: unmatchedPendingStructuredEnv, cwd: repo }).stdout, /ME_REPLY_MARK/);
+  assert.match(spawnBank(['context', 'protocol', '--part', '1'], { env: unmatchedPendingStructuredEnv, cwd: repo }).stdout, /# Group memory protocol/);
+  assert.match(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: unmatchedPendingStructuredEnv, cwd: repo }).stdout, /INBOX_MARK/);
 
   assert.equal(spawnBank(['role-register', '--terminal', 'term_with_role', '--role', 'implementer'], { env, cwd: repo }).status, 0);
   const namedWorkerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_with_role', ORCA_AGENT_LAUNCH: 'launch-role' };
