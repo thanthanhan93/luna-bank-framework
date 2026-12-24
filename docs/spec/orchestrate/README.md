@@ -120,7 +120,7 @@ Trigger/Input: an implementer diff.
 
 | Input | Condition | Observable result | On failure |
 |---|---|---|---|
-| diff | normal | an independent reviewer that did not write it returns `VERDICT: APPROVE \| CHANGES \| REJECT` and `REVIEWED: <base-sha>..<head-sha>` (`prompts/agents/reviewer.md:29-30`) after implementer `COMMIT: <sha>` / `TESTS: pass \| fail` (`prompts/agents/implementer.md:34-35`), before `worker_done` or PR | none |
+| diff | normal | an independent reviewer that did not write it returns `VERDICT: APPROVE \| CHANGES \| REJECT` and `REVIEWED: <base-sha>..<head-sha>` (`prompts/agents/reviewer.md`) after implementer `COMMIT: <sha>` / `TESTS: pass \| fail` (`prompts/agents/implementer.md`), before `worker_done` or PR | none |
 | unit | fails review twice | implementer re-run on its CLI with the `escalation` model | none |
 | unit | a blocking finding survives the escalation round | lead stops the unit and reports it blocked to the coordinator with the finding and evidence; the owner chooses another round, a narrower PR, or closing | none |
 | review gate | no independent reviewer can run | `BLOCKED: independent review` in the todolist; merge-ready stays closed | report names which reviewers ran and which are missing |
@@ -184,5 +184,5 @@ Trigger/Input: end of the run, a pause, or a pickup.
 
 ## Open
 
-- `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md:34` names the agy reviewer `gemini-4-neon-high`; `prompts/pstack/models.md` `reviewer` row holds `gemini-4-neon` with effort picked per unit (ADR 0045).
+- `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md` names the agy reviewer `gemini-4-neon-high`; `prompts/pstack/models.md` `reviewer` row holds `gemini-4-neon` with effort picked per unit (ADR 0045).
 - No owner states a progress-reply format or the auto-mode entry for pstack runs.

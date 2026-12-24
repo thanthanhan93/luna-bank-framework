@@ -42,6 +42,7 @@ Promised context parts by role and CLI (context parts: glossary, protocol, rules
 
 When `ORCA_TERMINAL_HANDLE` is set, its role-map entry takes precedence over bot-home resolution.
 Unmanaged bot homes (no `bank-bot.json`) and non-bot working directories resolve to no role and keep the full main set.
+For subagent `rules`, opencode and agy inject both global and project scopes; Claude Code injects project rules only because global rules are loaded separately by the host outside the subagent switch.
 
 ## Steps
 
@@ -163,8 +164,8 @@ Agy project instructions load through the project's `AGENTS.md`.
 | Input | Condition | Observable result | On failure |
 |---|---|---|---|
 | main session | normal | context check can issue a context-size warning or log nudge; opencode holds the reply for later context calls | - |
-| lead session (role-map `lead`, session role `lead`, or kickoff prompt matching `/lead` or `prompts/commands/lead/SKILL.md`, which records the session role and registers the handle when unregistered) | context over the configured lead handoff limit on `UserPromptSubmit`, `PostToolUse` (mid-turn, top-level lead only; subagent calls carrying `agent_id` and agy child `PreInvocation` calls are skipped) or the first `Stop` of the session | lead handoff text on `UserPromptSubmit` and `PostToolUse`; `Stop` replies `decision: block` (translated to `decision: continue` on agy) once per session (one marker shared by `PostToolUse` and `Stop`, so a `Stop` after a `PostToolUse` warning is silent); the non-lead warning text is never sent to a lead | - |
-| non-lead main session (bot, user session) | context over the configured warning token limit | old warning, `Stop` only in a hook loop; no handoff text | - |
+| lead session (role-map `lead`, session role `lead`, or kickoff prompt matching `/lead` or `prompts/commands/lead/SKILL.md`, which records the session role and registers the handle when unregistered) | context over the configured lead handoff limit on `UserPromptSubmit`, `PostToolUse` (mid-turn, top-level lead only; subagent calls carrying `agent_id` and agy child `PreInvocation` calls are skipped) or the first `Stop` of the session | lead handoff text on `UserPromptSubmit` and `PostToolUse`; `Stop` replies `decision: block` (translated to `decision: continue` on agy) once per session whether `stop_hook_active` is false or true (one marker shared by `PostToolUse` and `Stop`, so a `Stop` after a `PostToolUse` warning is silent); the non-lead warning text is never sent to a lead | - |
+| non-lead main session (bot, user session) | context over the configured warning token limit | old warning, `Stop` only when `stop_hook_active` is true (in a hook loop), at most once per session; no handoff text | - |
 | opencode lead session | successful tool call with the last step's tokens at or past the configured lead handoff limit | lead handoff text appended to that tool result, once until the next compaction ends; under the limit no check runs; workers and subagents are skipped; the adapter asks the context check whether the session is a lead, so a role registered after session start counts | a failed tool call carries no warning, the next successful one does; an empty reply leaves the check armed |
 | opencode lead session | turn ends past the limit with no tool-result warning since the last compaction ended | handoff text held for later context calls until the next turn end; it counts as the one warning; a turn end after a warning sends only the log nudge | - |
 | opencode non-lead main session | context over the configured warning token limit | old warning at every turn end, nothing in tool results | - |
