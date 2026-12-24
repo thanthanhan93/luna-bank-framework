@@ -13,10 +13,13 @@ export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKIL
 
 const CLAUDE_SKILLS_REL = ['.claude', 'skills'];
 
+/** Harness skills dir under one home, ignoring CLAUDE_CONFIG_DIR: <home>/.claude/skills. @param {string} home */
+export const harnessSkillsHome = home => join(home, ...CLAUDE_SKILLS_REL);
+
 // Skills dir read by Claude Code and opencode: $CLAUDE_CONFIG_DIR/skills when set, else ~/.claude/skills.
 export const skillsHome = (env = process.env, home = HOME) => {
   const d = cfg('paths.claude_config_dir', env);
-  return d ? join(d, 'skills') : join(home, ...CLAUDE_SKILLS_REL);
+  return d ? join(d, 'skills') : harnessSkillsHome(home);
 };
 
 // Project skills dir of a checkout read by Claude Code and opencode: <checkout>/.claude/skills.

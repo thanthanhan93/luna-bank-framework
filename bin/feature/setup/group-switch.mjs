@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { HOME, ROOT, BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { guardsDir, CHECK_FILE } from '../../entity/guard.mjs';
-import { projectSkillsHome, skillsRoot } from '../../entity/skill.mjs';
+import { harnessSkillsHome, projectSkillsHome, skillsRoot } from '../../entity/skill.mjs';
 import { worktrees } from '../../infra/git.mjs';
 import { readGroups, isGroupMemoryOn, readGroupMemoryState, writeGroupMemoryState, clearGroupMemoryState } from '../../entity/group-memory.mjs';
 
@@ -237,7 +237,7 @@ function rollbackHook(h) {
 
 const HIDDEN_SKILL_NAMES = ['curate', 'clean-rules', 'audit-knowledge'];
 const hiddenLinks = home => HIDDEN_SKILL_NAMES.flatMap(name => [
-  join(home, '.claude', 'skills', name),
+  join(harnessSkillsHome(home), name),
   join(home, '.gemini', 'config', 'skills', name),
   join(home, '.config', 'opencode', 'skills', name),
   join(home, '.config', 'opencode', 'commands', `${name}.md`),
