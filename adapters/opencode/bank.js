@@ -412,12 +412,8 @@ function hookPermission(W) {
 function hookCompaction(W) {
   return W.ctx.session.hook('compaction', async e => {
     dump('hook.compaction', { sessionID: e.sessionID });
-    W.guards.delete(e.sessionID); W.lastTokens.delete(e.sessionID); W.warned.delete(e.sessionID); W.sys.delete(e.sessionID);
-    const s = await W.session(e.sessionID);
-    await Promise.all([
-      s.child ? '' : W.bank(e.sessionID, s.dir, { hook_event_name: 'PreCompact', session_id: e.sessionID, cwd: s.dir }, 'context-check'),
-      W.stub(e.sessionID, 'opencode compaction'),
-    ]);
+    W.guards.delete(e.sessionID); W.sys.delete(e.sessionID);
+    await W.stub(e.sessionID, 'opencode compaction');
   });
 }
 
@@ -448,6 +444,12 @@ function watchTurns(W, signal) {
         if (signal.aborted) break;
         await W.bank(sid, s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, status: m.state, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
       }
+      continue;
+    }
+    if (e.type === 'session.compaction.ended') {
+      const s = await W.session(sid);
+      if (!s.child) await W.bank(sid, s.dir, { hook_event_name: 'PreCompact', session_id: sid, cwd: s.dir }, 'context-check');
+      W.guards.delete(sid); W.lastTokens.delete(sid); W.warned.delete(sid);
       continue;
     }
     if (e.type === 'session.created' || e.type === 'session.execution.started') { await W.session(sid); continue; }

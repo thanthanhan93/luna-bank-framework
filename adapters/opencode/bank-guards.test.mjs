@@ -462,6 +462,7 @@ async function withContextCheck(fn, env = {}) {
     p,
     makeLead: (sid = LEAD_SID) => markWorkerSession(sid, bankDir, 'lead'),
     step: async (input, sid = LEAD_SID) => { p.emit(ev('session.step.ended', sid, { tokens: { input } })); await p.flush(); },
+    compacted: async (sid = LEAD_SID) => { p.emit(ev('session.compaction.ended', sid)); await p.flush(); },
     endTurn: async (sid = LEAD_SID) => { p.emit(ev('session.execution.succeeded', sid)); await p.flush(); },
     toolText: async (sid = LEAD_SID, extra = {}) => (await after(p, 'shell', { command: 'ls' }, extra, sid)).result.content.slice(1).map(c => c.text).join('\n'),
     systemText: async (sid = LEAD_SID) => (await ctxCall(p, sid)).map(x => x.text).join('\n'),
@@ -498,21 +499,28 @@ test('opencode lead mid-turn: BANK_CTX_LEAD_HANDOFF_TOKENS lowers the limit, an 
   assert.match(await c.toolText(), HANDOFF);
 }, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }));
 
-test('opencode lead mid-turn: compaction re-arms the warning, past the limit again gives exactly one more', () => withContextCheck(async c => {
+test('opencode lead mid-turn: a compaction still running stays silent, its end (unrecorded session.compaction.ended) re-arms exactly one more warning', () => withContextCheck(async c => {
   c.makeLead();
   await c.step(225000);
   assert.match(await c.toolText(), HANDOFF);
-  assert.ok(existsSync(c.marker()));
   await c.p.hooks.compaction({ sessionID: LEAD_SID });
+  assert.equal(await c.toolText(), '', 'no new step yet');
+  await c.step(230000);
+  assert.equal(await c.toolText(), '', 'context not shrunk yet');
+  assert.equal(c.checks('PostToolUse'), 1);
+  assert.ok(existsSync(c.marker()));
+  await c.compacted();
   assert.equal(existsSync(c.marker()), false);
+  assert.equal(await c.toolText(), '', 'the count from before the compaction is dropped');
   await c.step(30000);
   assert.equal(await c.toolText(), '');
   await c.step(226000);
   assert.match(await c.toolText(), HANDOFF);
   assert.equal(await c.toolText(), '');
+  assert.equal(c.checks('PostToolUse'), 2);
 }));
 
-test('opencode lead turn end: a turn that passes the limit with no later tool call warns in later context calls, and the next tool call does not repeat it', () => withContextCheck(async c => {
+test('opencode lead turn end: a turn that passes the limit with no later tool call warns in later context calls, and the next tool call does not repeat it; again after a compaction ends', () => withContextCheck(async c => {
   c.makeLead();
   await c.step(225000);
   await c.endTurn();
@@ -521,8 +529,13 @@ test('opencode lead turn end: a turn that passes the limit with no later tool ca
   assert.equal(await c.toolText(), '');
   await c.p.hooks.compaction({ sessionID: LEAD_SID });
   assert.doesNotMatch(await c.systemText(), HANDOFF);
+  await c.endTurn();
+  assert.doesNotMatch(await c.systemText(), HANDOFF, 'a turn end while the compaction runs does not repeat it');
+  await c.compacted();
   await c.step(225000);
-  assert.match(await c.toolText(), HANDOFF);
+  await c.endTurn();
+  assert.match(await c.systemText(), HANDOFF);
+  assert.equal(await c.toolText(), '');
 }));
 
 test('opencode lead turn end: the log nudge still arrives after a mid-turn handoff warning', () => withContextCheck(async c => {
