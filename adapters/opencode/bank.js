@@ -190,7 +190,7 @@ function newWorld(ctx) {
             s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
           } else if (handle || (!isServer() && sessionHandle(sid)) || process.env.ORCA_AGENT_SESSION_ID) {
             const r = await resolveRole(d, sid);
-            const worker = r?.hit ? r.mode === 'worker' : (!sessionHandle(sid) && dispatched());
+            const worker = r?.mode === 'worker' ? true : (r?.hit ? false : (!sessionHandle(sid) && dispatched()));
             s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r?.role || res.agent) : res.agent, context: Array.isArray(r?.context) ? r.context : null, ...(isServer() ? { handle } : {}) };
           } else {
             s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent, ...(isServer() ? { handle: '' } : {}) };

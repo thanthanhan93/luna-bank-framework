@@ -304,7 +304,7 @@ const meBlock = (bank, mode) => {
   const p = mePath(bank);
   if (!existsSync(p)) return '';
   const raw = load2(p).trim();
-  const text = mode === 'subagent' ? stripSubagentSections(raw) : raw;
+  const text = mode === 'subagent' || mode === 'worker' ? stripSubagentSections(raw) : raw;
   return text ? `# How I work (me.md)\n\n${text}` : '';
 };
 const guideBlock = (name, bank) => {

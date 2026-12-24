@@ -307,7 +307,7 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   assert.match(leadTexts, /# Memory bank protocol/);
 });
 
-test('group memory SessionStart: agy worker gets full me.md and full guide.md; agy child subagent gets guide without Replies/Decisions', async () => {
+test('group memory SessionStart: agy worker and child subagent get compact me.md and guide.md without Replies/Decisions or protocol', async () => {
   const base = fresh();
   const groupHome = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('agy-group-mem');
   mkdirSync(join(groupHome, '.config', 'luna-bank', 'group-memory'), { recursive: true });
@@ -327,10 +327,7 @@ test('group memory SessionStart: agy worker gets full me.md and full guide.md; a
   }));
   const workerTexts = workerOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
   assert.match(workerTexts, /# How I work \(me\.md\)/);
-  assert.match(workerTexts, /## Replies/);
-  assert.match(workerTexts, /REPLY_MARK/);
-  assert.match(workerTexts, /## Decisions/);
-  assert.match(workerTexts, /DECISION_MARK/);
+  assert.doesNotMatch(workerTexts, /## Replies|REPLY_MARK|## Decisions|DECISION_MARK|# Group memory protocol|INBOX_MARK/);
   assert.match(workerTexts, /WORK_MARK/);
   assert.match(workerTexts, /# Group cds guide/);
   assert.match(workerTexts, /GUIDE_MARK/);

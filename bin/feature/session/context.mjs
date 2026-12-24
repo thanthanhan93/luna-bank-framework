@@ -14,7 +14,7 @@ import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
 import { CLIS } from '../../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
-import { orcaTerminalHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
+import { orcaTerminalHandle, isOrcaLaunch, isValidHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
 import { groupContextBlocks, groupListText, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
@@ -241,13 +241,6 @@ function subagentMain(args) {
     let text;
     if (isGroupMemoryOn()) {
       const blocks = groupContextBlocks({ cwd: process.cwd(), mode: worker ? 'worker' : 'subagent', bank: BANK });
-      if (worker) {
-        const proto = groupProtocol().trim();
-        if (proto) {
-          const gi = blocks.findIndex(b => b.startsWith('# Group '));
-          blocks.splice(gi >= 0 ? gi : blocks.length, 0, proto);
-        }
-      }
       text = blocks.join('\n\n');
       if (!text) return 0;
       if (claude) {
@@ -285,6 +278,15 @@ function groupNotebookMain(rest) {
   return 0;
 }
 
+function defaultWorkerWhenOrcaGroup(roleInfo, handle, cwd) {
+  if (!isGroupMemoryOn()) return roleInfo;
+  if (roleInfo.hit && roleInfo.mode === 'main') return roleInfo;
+  if (roleInfo.mode === 'worker') return roleInfo;
+  if (!isOrcaLaunch() || !isValidHandle(handle)) return roleInfo;
+  if (botRoleFromCwd(cwd)) return roleInfo;
+  return { ...roleInfo, mode: 'worker' };
+}
+
 /** @param {string[]} args */
 async function roleMain(args) {
   const si = args.indexOf('--session'), sid = si >= 0 ? (args[si + 1] || '') : '';
@@ -292,7 +294,8 @@ async function roleMain(args) {
     process.stdout.write(JSON.stringify({ hit: false, role: null, mode: 'main' }) + '\n');
     return 0;
   }
-  const handle = (sid ? readSessionHandle(sid, BANK) : '') || orcaTerminalHandle(), r = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' });
+  const handle = (sid ? readSessionHandle(sid, BANK) : '') || orcaTerminalHandle();
+  const r = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' }), handle, process.cwd());
   if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
   const botCtx = !handle && r.hit && r.role && r.mode !== 'worker' && botRoleFromCwd(process.cwd()) === r.role ? botContext(r.role) : null;
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode, ...(botCtx ? { context: botCtx } : {}) }) + '\n');
@@ -331,7 +334,8 @@ export async function contextMain([sub, ...rest]) {
   if (!existsSync(BANK)) return 0;
   const groupOn = isGroupMemoryOn();
   if (rest.includes('--group') && (sub === 'glossary' || sub === 'protocol') && !groupOn) return 0;
-  const handle = orcaTerminalHandle(), roleInfo = await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` });
+  const handle = orcaTerminalHandle();
+  const roleInfo = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` }), handle, process.cwd());
   if (roleInfo.mode === 'worker') {
     const allowed = /** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || (groupOn && sub === 'protocol');
     if (!allowed || ((sub === 'rules' || sub === 'skills') && isOff(BANK, sub, 'subagent'))) return 0;
