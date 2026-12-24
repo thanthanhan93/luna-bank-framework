@@ -1981,3 +1981,21 @@ test('the first three learning runs propose only and the fourth writes guide and
   const cursor4 = JSON.parse(readFileSync(join(bank, '.cache', 'group-learn', 'cds.json'), 'utf8'));
   assert.equal(cursor4.runs, 4);
 });
+
+test('sort step includes me.md and exact task-scope DROP/UNSURE rule', async () => {
+  const { bank, dir } = setup();
+  const meFile = join(bank, 'me.md');
+  writeFileSync(meFile, '# Me\n\n- Reply in Vietnamese.\n');
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'reply in Vietnamese' }) + '\n');
+  const asks = [];
+  const ask = async req => {
+    asks.push(req);
+    return { text: 'i1 | DROP', cost: 0.05 };
+  };
+  const res = await learnGroup({ name: 'cds', bank, dry: true, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0, ask, reader: () => [] });
+  assert.equal(res.error, undefined);
+  assert.equal(asks.length, 1);
+  assert.ok(asks[0].system.includes('DROP an order that covers only the task at hand; use UNSURE when the words do not settle whether it lasts.'));
+  assert.match(asks[0].system, /Do not propose a line for me\.md if me\.md already covers it/);
+  assert.match(asks[0].input, /# me\.md\n# Me\n\n- Reply in Vietnamese\./);
+});

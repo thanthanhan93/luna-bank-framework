@@ -9,7 +9,7 @@ import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { repoRoot } from '../../infra/git.mjs';
 import { today } from '../../infra/time.mjs';
 import { cacheRoot, initCacheDir } from '../../entity/cache.mjs';
-import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock, groupsRoot, groupDir, readGroupMemoryState } from '../../entity/group-memory.mjs';
+import { readGroups, readCases, casesPath, recordCase, isDroppedLine, redactText, mePath, guidePath, howtoDir, snapshotInboxRaw, clearProcessedInbox, withGroupWriteLock, groupsRoot, groupDir, readGroupMemoryState } from '../../entity/group-memory.mjs';
 import { readOwnerMessages } from '../../source/owner-messages.mjs';
 
 const LEARN_USAGE = 'usage: bank group learn [--group <name>] [--dry] [--since <iso|Nd|Nh>] [--now <iso>]';
@@ -275,7 +275,8 @@ function sortSystem(name, max) {
     'A new line overrules a conflicting old line; never soften a line.',
     'Use the narrowest wording that keeps exact names, paths and ids.',
     'Never propose a dropped line again.',
-    'me.md proposals only; the owner applies them.',
+    'DROP an order that covers only the task at hand; use UNSURE when the words do not settle whether it lasts.',
+    'me.md proposals only; the owner applies them. Do not propose a line for me.md if me.md already covers it; use REPEAT or DROP instead.',
     'Use FACT for a fact the owner states about a system, table, tool or process (for example "table X now refreshes at 6h"); facts are listed for the group\'s bot to verify, never turned into guide lines or knowledge.',
     'Output EXACTLY one directive per input line, in the order of the input lines, using only these forms:',
     'n | ADD | guide | <line>',
@@ -371,7 +372,12 @@ async function sortDirectives({ name, bank, group, messages, flags, inboxItems, 
     return `${f.n} | ${oneLine(f.words)} | ${oneLine(f.lesson)} | ${repoLabel(msg.cwd)} | ${msg.d || ''}`;
   });
   const inboxBlocks = inboxItems.map(it => `${it.id} | ${oneLine(it.text)} | ${oneLine(it.text)} | ${name} | ${it.at}`);
-  const sections = [`# guide.md\n${files.get('guide').text.trim() || '(empty)'}`];
+  const mp = mePath(bank);
+  const meText = existsSync(mp) ? readFileSync(mp, 'utf8').trim() : '';
+  const sections = [
+    `# me.md\n${meText || '(empty)'}`,
+    `# guide.md\n${files.get('guide').text.trim() || '(empty)'}`,
+  ];
   if (howtoBlocks.length) sections.push(`# howto files\n${howtoBlocks.join('\n\n')}`);
   sections.push(`# dropped lines (never propose again)\n${droppedLines.length ? droppedLines.map(l => `- ${l}`).join('\n') : '(none)'}`);
   sections.push(`# flagged lines (n | owner words | lesson | repo | date)\n${flaggedBlocks.length ? flaggedBlocks.join('\n') : '(none)'}`);
