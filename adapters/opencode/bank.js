@@ -16,16 +16,20 @@ let cachedCfg;
 const adapterCfg = () => {
   if (cachedCfg !== undefined) return cachedCfg;
   try {
-    const t = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))?.timeouts;
+    const file = JSON.parse(readFileSync(CONFIG_PATH, 'utf8')), t = file?.timeouts;
     if (typeof t?.adapter_ms?.default !== 'number') throw new Error('missing adapter_ms');
     const roleWaitMs = typeof t?.role_map_wait_ms?.default === 'number' ? t.role_map_wait_ms.default : 0;
-    return (cachedCfg = { adapterMs: t.adapter_ms.default, roleWaitMs });
+    return (cachedCfg = { adapterMs: t.adapter_ms.default, roleWaitMs, leadTokens: file.context?.lead_handoff_tokens?.default });
   } catch (e) {
     console.error('bank: config:', e instanceof Error ? e.message : e);
     return (cachedCfg = null);
   }
 };
 const adapterMs = () => adapterCfg()?.adapterMs ?? null;
+const leadTokenLimit = () => {
+  const n = Number(process.env.BANK_CTX_LEAD_HANDOFF_TOKENS);
+  return Number.isInteger(n) && n > 0 ? n : adapterCfg()?.leadTokens;
+};
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const dispatched = () => process.env.BANK_DISPATCH === '1';
 const isServer = () => process.argv.includes('serve');
@@ -148,7 +152,7 @@ const detach = (prefix, args, opts, input) => {
 };
 
 function newWorld(ctx) {
-  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
+  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), warned: new Set(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
   const recordSessionPid = (sid, cwd) => {
     const bankDir = bankRoot();
     if (!sid || !cwd || !bankDir) return;
@@ -345,6 +349,15 @@ function hookBeforeTool(W) {
   });
 }
 
+async function claimLeadWarning(W, sid, s) {
+  const tokens = W.lastTokens.get(sid);
+  if (s.child || W.warned.has(sid) || !(tokens >= leadTokenLimit())) return undefined;
+  W.warned.add(sid);
+  const { context } = verdictOf(await W.bank(sid, s.dir, { hook_event_name: 'PostToolUse', session_id: sid, cwd: s.dir, tokens }, 'context-check'));
+  if (!context) W.warned.delete(sid);
+  return context;
+}
+
 // after-tool inject: only after a successful call (errors skipped: Claude PostToolUse fires on success only). The context joins the tool result the model reads next.
 function hookAfterTool(W) {
   return W.ctx.tool.hook('execute.after', async e => {
@@ -373,14 +386,16 @@ function hookAfterTool(W) {
         const sidMatch = tool_response.match(/sessionID:\s*(ses_[A-Za-z0-9]+)/);
         if (sidMatch) ledgerResp.sessionID = sidMatch[1];
       }
-      const [guardOut] = await Promise.all([
+      const [guardOut, handoff] = await Promise.all([
         W.bank(e.sessionID, cwd, payload, 'guard', 'run', 'after-tool', '--cli', 'opencode'),
+        claimLeadWarning(W, e.sessionID, s),
         W.bank(e.sessionID, cwd, eventPayload, 'tool-event', '--cli', 'opencode'),
         tool === 'Bash' || e.tool === 'subagent' ? W.bank(e.sessionID, cwd, { ...payload, tool_response: ledgerResp }, 'ledger-hook', '--cli', 'opencode') : '',
       ]);
       const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.context) e.result.content.push({ type: 'text', text: v.context });
+      if (handoff) e.result.content.push({ type: 'text', text: handoff });
     } catch (err) { reportError(undefined, 'bank: guard:', err.message, { event: 'PostToolUse', sid: e.sessionID }); }
   });
 }
@@ -400,7 +415,7 @@ function hookPermission(W) {
 function hookCompaction(W) {
   return W.ctx.session.hook('compaction', async e => {
     dump('hook.compaction', { sessionID: e.sessionID });
-    W.guards.delete(e.sessionID); W.lastTokens.delete(e.sessionID); W.sys.delete(e.sessionID); W.sessions.delete(e.sessionID);
+    W.guards.delete(e.sessionID); W.sys.delete(e.sessionID); W.sessions.delete(e.sessionID);
     await W.stub(e.sessionID, 'opencode compaction');
   });
 }
@@ -434,14 +449,21 @@ function watchTurns(W, signal) {
       }
       continue;
     }
+    if (e.type === 'session.compaction.ended') {
+      const s = await W.session(sid);
+      if (!s.child) await W.bank(sid, s.dir, { hook_event_name: 'PreCompact', session_id: sid, cwd: s.dir }, 'context-check');
+      W.guards.delete(sid); W.lastTokens.delete(sid); W.warned.delete(sid);
+      continue;
+    }
     if (e.type === 'session.created' || e.type === 'session.execution.started') { await W.session(sid); continue; }
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
     if (signal.aborted) break;
     if (!s.child) {
-      let res; try { res = JSON.parse(await W.bank(sid, s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
+      let res; try { res = JSON.parse(await W.bank(sid, s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.warned.has(sid) ? undefined : W.lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
       if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
+      if (extra) await claimLeadWarning(W, sid, s);
     }
     if (signal.aborted) break;
     await W.stub(sid, 'opencode ' + e.type);

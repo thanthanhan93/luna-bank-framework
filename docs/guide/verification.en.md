@@ -143,7 +143,7 @@ flowchart LR
 
 **Prompt eval** belongs to the dynamic layer because ordinary unit tests cannot tell whether reworded text in `prompts/` or `rules/` makes an agent behave better, or at least no worse.
 
-The policy splits into two layers (`docs/policies/prompt-standards.md`, `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): the **check** layer (`tools/check-prompts/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) runs in CI on every PR with no tokens; the **eval** layer is only suggested, with a cost estimate per scope (a few cases, part, full), and runs only the scope the owner picks, which may be none.
+The policy splits into two layers (`prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`): the **check** layer (`tools/check-prompts/check-prompts.mjs`, `bin/prompt-refs.test.mjs`, `bank check`, `check-playbooks`) runs in CI on every PR with no tokens; the **eval** layer is only suggested, with a cost estimate per scope (a few cases, part, full), and runs only the scope the owner picks, which may be none.
 
 | Method | Question answered | Uses model? | Harness / command |
 |---|---|---|---|

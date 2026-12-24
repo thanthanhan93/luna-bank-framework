@@ -117,8 +117,8 @@ test('checkPrompts flags new bank check warnings vs old checkout and passes when
 });
 
 test('extractPointers and resolvePointer validate real repo files and headings', () => {
-  const ptrs = extractPointers('See `docs/policies/prompt-standards.md#Testing prompt changes` and `docs/policies/nope.md`.');
-  assert.deepEqual(ptrs, ['docs/policies/prompt-standards.md#Testing prompt changes', 'docs/policies/nope.md']);
+  const ptrs = extractPointers('See `docs/policies/prompt-standards.md#Where to write it` and `docs/policies/nope.md`.');
+  assert.deepEqual(ptrs, ['docs/policies/prompt-standards.md#Where to write it', 'docs/policies/nope.md']);
   assert.equal(resolvePointer(ptrs[0], { repoRoot: ROOT }).ok, true);
   assert.equal(resolvePointer(ptrs[1], { repoRoot: ROOT }).ok, false);
 });

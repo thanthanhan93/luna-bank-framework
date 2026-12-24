@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
 import { UNROUTED } from '../../bin/entity/guard.mjs';
+import { markWorkerSession } from '../../bin/entity/role-map.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import {
-  REC_SID, ev, fx, ERR, withEnv, pollUntil,
+  REC_SID, ev, fx, ERR, withEnv, withMarker, pollUntil,
   exec, evalPerm, prompt, after, ctxCall,
   createHarness,
 } from './harness.mjs';
@@ -442,3 +444,168 @@ test('opencode shell execute.before (unrecorded hook.tool.execute.before) calls 
   const editLedger = p.allCalls().find(c => c.a[0] === 'ledger-hook' && JSON.parse(c.input).session_id === 'ses_pre_edit');
   assert.equal(editLedger, undefined);
 }));
+
+const LEAD_SID = 'ses_lead_midturn';
+const HANDOFF = /HANDOFF REQUIRED/;
+const REAL_CONTEXT_CHECK = `
+  import { appendFileSync, readFileSync } from 'node:fs';
+  import { spawnSync } from 'node:child_process';
+  const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
+  if (a[0] === 'context-check') process.stdout.write(spawnSync(process.execPath, [${JSON.stringify(fileURLToPath(new URL('../../bin/bank.mjs', import.meta.url)))}, ...a], { input, encoding: 'utf8' }).stdout);
+  appendFileSync(process.env.BANK_STUB_LOG, JSON.stringify({ a, input }) + '\\n');
+`;
+
+async function withContextCheck(fn, env = {}) {
+  const bankDir = mkbank(), td = t(), script = join(t(), 'real-context-check.mjs');
+  writeFileSync(script, REAL_CONTEXT_CHECK);
+  await withMode('allow', p => withEnv({ BANK_STUB_CUSTOM: pathToFileURL(script).href, MEMORY_BANK: bankDir, TMPDIR: td, BANK_CTX_LEAD_HANDOFF_TOKENS: undefined, BANK_CTX_WARN_TOKENS: undefined, ...env }, () => fn({
+    p,
+    makeLead: (sid = LEAD_SID) => markWorkerSession(sid, bankDir, 'lead'),
+    step: async (input, sid = LEAD_SID) => { p.emit(ev('session.step.ended', sid, { tokens: { input } })); await p.flush(); },
+    compacted: async (sid = LEAD_SID) => { p.emit(ev('session.compaction.ended', sid)); await p.flush(); },
+    endTurn: async (sid = LEAD_SID) => { p.emit(ev('session.execution.succeeded', sid)); await p.flush(); },
+    toolText: async (sid = LEAD_SID, extra = {}) => (await after(p, 'shell', { command: 'ls' }, extra, sid)).result.content.slice(1).map(c => c.text).join('\n'),
+    systemText: async (sid = LEAD_SID) => (await ctxCall(p, sid)).map(x => x.text).join('\n'),
+    checks: event => p.allCalls().filter(c => c.a[0] === 'context-check' && JSON.parse(c.input).hook_event_name === event).length,
+    marker: (sid = LEAD_SID) => join(td, `bank-ctx-guard-${sid}`),
+  })));
+}
+
+test('opencode lead mid-turn: under the lead limit a tool call adds no text and spawns no context-check', () => withContextCheck(async c => {
+  c.makeLead();
+  assert.equal(await c.toolText(), '', 'no token count yet');
+  await c.step(219999);
+  assert.equal(await c.toolText(), '');
+  assert.equal(c.checks('PostToolUse'), 0);
+}));
+
+test('opencode lead mid-turn: the first tool call past the limit carries the handoff text, later and parallel calls add nothing, turn end stays silent', () => withContextCheck(async c => {
+  c.makeLead();
+  await c.step(220000);
+  const parallel = await Promise.all([c.toolText(), c.toolText()]);
+  assert.equal(parallel.filter(x => HANDOFF.test(x)).length, 1);
+  assert.equal(parallel.filter(x => x === '').length, 1);
+  await c.step(230000);
+  assert.equal(await c.toolText(), '');
+  assert.equal(c.checks('PostToolUse'), 1);
+  await c.endTurn();
+  assert.doesNotMatch(await c.systemText(), HANDOFF);
+}));
+
+test('opencode lead mid-turn: BANK_CTX_LEAD_HANDOFF_TOKENS lowers the limit, an invalid value keeps the default', () => withContextCheck(async c => {
+  c.makeLead();
+  await c.step(1000);
+  await withEnv({ BANK_CTX_LEAD_HANDOFF_TOKENS: 'abc' }, async () => assert.equal(await c.toolText(), ''));
+  assert.match(await c.toolText(), HANDOFF);
+}, { BANK_CTX_LEAD_HANDOFF_TOKENS: '1000' }));
+
+test('opencode lead mid-turn: a compaction still running stays silent, its end (unrecorded session.compaction.ended) re-arms exactly one more warning', () => withContextCheck(async c => {
+  c.makeLead();
+  await c.step(225000);
+  assert.match(await c.toolText(), HANDOFF);
+  await c.p.hooks.compaction({ sessionID: LEAD_SID });
+  assert.equal(await c.toolText(), '', 'no new step yet');
+  await c.step(230000);
+  assert.equal(await c.toolText(), '', 'context not shrunk yet');
+  assert.equal(c.checks('PostToolUse'), 1);
+  assert.ok(existsSync(c.marker()));
+  await c.compacted();
+  assert.equal(existsSync(c.marker()), false);
+  assert.equal(await c.toolText(), '', 'the count from before the compaction is dropped');
+  await c.step(30000);
+  assert.equal(await c.toolText(), '');
+  await c.step(226000);
+  assert.match(await c.toolText(), HANDOFF);
+  assert.equal(await c.toolText(), '');
+  assert.equal(c.checks('PostToolUse'), 2);
+}));
+
+test('opencode lead turn end: a turn that passes the limit with no later tool call warns in later context calls, and the next tool call does not repeat it; again after a compaction ends', () => withContextCheck(async c => {
+  c.makeLead();
+  await c.step(225000);
+  await c.endTurn();
+  assert.match(await c.systemText(), HANDOFF);
+  assert.match(await c.systemText(), HANDOFF);
+  assert.equal(await c.toolText(), '');
+  await c.p.hooks.compaction({ sessionID: LEAD_SID });
+  assert.doesNotMatch(await c.systemText(), HANDOFF);
+  await c.endTurn();
+  assert.doesNotMatch(await c.systemText(), HANDOFF, 'a turn end while the compaction runs does not repeat it');
+  await c.compacted();
+  await c.step(225000);
+  await c.endTurn();
+  assert.match(await c.systemText(), HANDOFF);
+  assert.equal(await c.toolText(), '');
+}));
+
+test('opencode lead turn end: the log nudge still arrives after a mid-turn handoff warning', () => withContextCheck(async c => {
+  c.makeLead();
+  await c.step(225000);
+  assert.match(await c.toolText(), HANDOFF);
+  await c.endTurn();
+  const text = await c.systemText();
+  assert.match(text, /user turns this session/);
+  assert.doesNotMatch(text, HANDOFF);
+}, { BANK_TURN_NUDGE_TURNS: '1' }));
+
+test('opencode non-lead main session: no tool-result warning, the old warning at every turn end', () => withContextCheck(async c => {
+  for (const input of [225000, 235000]) {
+    await c.step(input);
+    assert.equal(await c.toolText(), '');
+    await c.endTurn();
+    assert.match(await c.systemText(), new RegExp(`context-check: Context ${input / 1000}k tokens\\. Write bank log`));
+  }
+}));
+
+test('opencode worker and subagent past the lead limit: no tool-result warning and no context-check', () => withContextCheck(async c => {
+  c.makeLead('ses_child_a');
+  await c.step(225000, 'ses_child_a');
+  assert.equal(await c.toolText('ses_child_a'), '');
+  await withMarker('1', async () => {
+    await c.step(225000, 'ses_worker');
+    assert.equal(await c.toolText('ses_worker'), '');
+  });
+  assert.equal(c.checks('PostToolUse'), 0);
+}));
+
+test('opencode lead mid-turn: a failed tool call carries no warning, the next successful one does', () => withContextCheck(async c => {
+  c.makeLead();
+  await c.step(225000);
+  assert.equal(await c.toolText(LEAD_SID, structuredClone(ERR)), '');
+  assert.match(await c.toolText(), HANDOFF);
+}));
+
+test('opencode lead mid-turn: a role registered after the session started is warned at the next tool call', () => withContextCheck(async c => {
+  await c.step(225000);
+  assert.equal(await c.toolText(), '');
+  c.makeLead();
+  assert.match(await c.toolText(), HANDOFF);
+}));
+
+test('opencode lead mid-turn with group memory ON: warns once mid-turn, stays silent at turn end and during compaction, re-arms after compaction ends', () => {
+  const home = t();
+  const stateDir = join(home, '.config', 'luna-bank', 'group-memory');
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(join(stateDir, 'state.json'), JSON.stringify({
+    on: true,
+    worktree: '/tmp/wt',
+    startedAt: '2026-12-23T00:00:00.000Z',
+    backups: [],
+    createdDirs: [],
+  }));
+  return withContextCheck(async c => {
+    c.makeLead();
+    await c.step(225000);
+    assert.match(await c.toolText(), HANDOFF);
+    assert.equal(await c.toolText(), '');
+    await c.endTurn();
+    assert.doesNotMatch(await c.systemText(), HANDOFF);
+    await c.p.hooks.compaction({ sessionID: LEAD_SID });
+    await c.step(230000);
+    assert.equal(await c.toolText(), '');
+    await c.compacted();
+    await c.step(226000);
+    assert.match(await c.toolText(), HANDOFF);
+    assert.equal(c.checks('PostToolUse'), 2);
+  }, { HOME: home });
+});
