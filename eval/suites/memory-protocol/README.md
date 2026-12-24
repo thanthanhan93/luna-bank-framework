@@ -1,6 +1,14 @@
 # memory-protocol eval
 
-38 questions (37 live + 1 dry-only), 39 live runs and 40 dry runs with the 2 leakage positive controls (spec: `docs/spec/memory/eval.md`) in `eval/suites/memory-protocol/questions.mjs`; harness `eval/suites/memory-protocol/run.mjs` (Node, zero deps, needs `claude` CLI).
+38 questions (37 live + 1 dry-only), 39 live runs and 40 dry runs with the 2 leakage positive controls in `eval/suites/memory-protocol/questions.mjs`; harness `eval/suites/memory-protocol/run.mjs` (Node, zero deps, needs `claude` CLI).
+
+## Terms
+
+- **Question**: one entry in `eval/suites/memory-protocol/questions.mjs`: id, group, project, fixture bank, prompt, check, optional dry expectations.
+- **Check**: a script over the answer and transcript, or an LLM judge with the question's rubric when no script can decide.
+- **Positive control**: a leakage question rerun in the lesson's own project, where the lesson must apply.
+- **Dry-only question**: runs only under `--dry`.
+- **Control run**: `--no-bank`: fixture repo, empty bank, no hook and no rules link; the agent gets no protocol dir, no bank dir and no `MEMORY_BANK`, and Claude Code auto-memory is off.
 
 ## Usage
 

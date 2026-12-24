@@ -339,7 +339,7 @@ Not checked: other projects' files when run inside a repo.
 - Goal: `docs/goals.md` "bank-memory".
 - Decisions: `docs/adr/0032-memory-bank.md`, `0034-backlog-replaces-state.md`, `0036-ollama-embeddings.md`, `0037-layer-membership-definitions.md`, `0039-work-layer-derived-states.md`, `0040-rule-skill-boundary-retrieval-reachability.md`; `docs/proposals/2026-11-23-specs-as-behaviour-contracts.md`.
 - Map: `docs/map.md` (code per command, data layout); limits and tunables: `config/defaults.json`.
-- Measures: [eval](eval.md).
+- Measures: `eval/suites/memory-protocol/README.md`.
 
 ## Open
 
