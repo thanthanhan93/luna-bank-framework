@@ -186,6 +186,7 @@ export const COMMANDS = [
       'protocol                                print memory bank protocol',
       'agent <extractor|drafter>              print role prompt',
       'group <name>                            print a group notebook (guide and inbox)',
+      'lead                                    register lead role and print missing group context',
       'role [--session <id>]                   print session role',
       'off [--subagent] [rules|index|skills]   disable context blocks',
       'on [--subagent] [rules|index|skills]    enable context blocks',
