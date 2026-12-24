@@ -525,8 +525,8 @@ const checkParity = (md, hooksJson, adapterMap) => {
   return errors;
 };
 
-test('structure[parity]: hooks.json and adapters match docs/spec/memory/adapters.md ## Parity', t => {
-  const md = src('docs/spec/memory/adapters.md');
+test('structure[parity]: hooks.json and adapters match bin/adapter-parity.md ## Parity', t => {
+  const md = src('bin/adapter-parity.md');
   const hooks = readJson(hooksPath);
   const adapterMap = {
     opencode: src('adapters/opencode/bank.js'),

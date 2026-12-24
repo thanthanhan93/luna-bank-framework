@@ -1,127 +1,102 @@
-# Memory: bank ui views
+# Memory: bank ui
 
 ## Purpose
 
-The `bank ui` browser views serve `docs/goals.md` "bank-memory" by showing the bank, its work and the Live and Audit dashboards to the owner, and by keeping each view choice across reloads.
+The `bank ui` browser server and views serve `docs/goals.md` "bank-memory" by letting the owner browse and manage bank files, work the Kanban board, inspect checks and guards, and keep view choices across reloads.
 
 ## Terms
 
-A **lens** is `Live` (current state, windows Today, 7 days, 2 weeks, 1 month) or `Audit` (ended periods); a **topic** is one of the eight rail entries in `docs/policies/dashboard-standards.md` § Structure.
-A **window** is the `win` query value of a Live endpoint: `today`, `7d`, `2w` or `1m`.
-The **freshness chip** is the header `#status-chip`: dirty and ahead state plus the age of the last audit snapshot and the last background curate run.
+- **Freshness chip**: the header `#status-chip` showing dirty and ahead state, plus the age of the last audit snapshot and background curate run (detailed in `docs/audit/ui-lenses.md`).
+- **Swimlane**: a Kanban row grouping open items by parent (coloured by its `color:` hue) or by tag, with a collapsed `CLOSED` section at the bottom for groups with nothing open.
 
 ## Owners
 
-- [Memory README](README.md) § 11 UI owns the server, its security gates (loopback `Host`, `x-bank: 1` on mutations), file list, delete, trash, commit, Kanban board drag and tag routes.
 - `docs/policies/dashboard-standards.md` owns dashboard structure, text, chart, colour and data rules.
+- `docs/audit/ui-lenses.md` owns the Live and Audit dashboard lenses, freshness chip details, and dashboard API endpoints.
 - `docs/map/bank-ui.md` owns the module layout and where to change what.
 
 ## Interfaces
 
-- **User**: `bank ui`, then the browser at `http://127.0.0.1:<port>/`.
-- **Server**: `bin/feature/live/serve.mjs` routes; JSON endpoints below.
-- **Views**: `bin/feature/ui/main.mjs` wires `bin/feature/ui/views/*.mjs` and `bin/feature/ui/views/kanban/*.mjs`.
+- **User**: `bank ui [port] [--no-open]`, default port 4777 on `127.0.0.1`, opened in the browser at `http://127.0.0.1:<port>/`.
+- **Bank**: reads and manages files in the bank, trash directory (`paths.trash_dir`), backlog items and tags, check state, context switch, and guard signals.
+- **External**: serves the built MkDocs guide at `/guide/` when requested.
 
 ## Steps
 
-### 1. Shell, theme and persistence
+### 1. Server and security gates
+
+**Trigger/Input**: `bank ui [port] [--no-open]`, default port 4777 on `127.0.0.1`; the bank; trash dir `paths.trash_dir`.
+
+| Input | Condition | Observable result | On failure |
+|---|---|---|---|
+| browser | normal | lists bank files with item state, search, check card, context switch, guards, kanban, and trash | - |
+| request | `Host` not the loopback port, or a mutation without `x-bank: 1` | 403 | none |
+| `GET /guide/` | normal | serves the built guide site from `site/` with per-extension content types; the header Guide button opens it in a new tab; builds `site/` first when `site/index.html` is missing, and rebuilds in the background while serving the existing site when `mkdocs.yml` or a guide source file is newer than it; 404 with the build hint when that build fails, 404 on traversal outside the site root | - |
+| port | in use | prints busy, opens that URL | old server keeps serving |
+| bank | missing | exits non-zero, no server | none |
+
+### 2. Shared shell, theme and persistence
 
 **Trigger/Input**: page load or a hash change; browser `localStorage`.
 
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| theme picker | nothing stored | `data-theme="indigo"`; the popover lists `indigo`, `light`, `dark`, `terminal`, opens on the button, closes on a second click or an outside click | - | test: bin/feature/live/serve.test.mjs "ui: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click" |
-| theme picker | a theme clicked | `data-theme` switches, `bank-ui-theme` holds it, the entry is marked `on` | - | test: bin/feature/live/serve.test.mjs "ui: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click" |
-| left panel `#l` | `#dash`, `#kanban`, `#config` or `#trash` | panel auto-collapses; a toggle there is temporary, survives a same-view reload and is never stored | - | test: bin/feature/live/serve.test.mjs "ui: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload" |
-| left panel `#l` | toggle on `#files` | `bank-ui-panel:<bank>` stores `collapsed`; `#files` reopens in that state | - | test: bin/feature/live/serve.test.mjs "ui: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload" |
-| Files filters | `bank-ui-filters:<bank>` stored | search, sort and switches restore; a stored `kanban` kind resets to all and is rewritten empty | - | test: bin/feature/live/serve.test.mjs "ui: restoreFilters resets stale kanban kind in localStorage to empty" |
-| Kanban board | `kanbanState` changed | saved per bank by `saveKanbanState` and restored by `restoreKanbanState`; a repeat restore on the same bank is ignored | - | test: bin/feature/ui/views/kanban/board.test.mjs "saveKanbanState and restoreKanbanState persist per bank and ignore repeat restore on same bank" |
+| Input | Condition | Observable result | On failure |
+|---|---|---|---|
+| theme picker | nothing stored | `data-theme="indigo"`; the popover lists `indigo`, `light`, `dark`, `terminal`, opens on the button, closes on a second click or an outside click | - |
+| theme picker | a theme clicked | `data-theme` switches, `bank-ui-theme` holds it, the entry is marked `on` | - |
+| left panel `#l` | `#dash`, `#kanban`, `#config` or `#trash` | panel auto-collapses; a toggle there is temporary, survives a same-view reload and is never stored | - |
+| left panel `#l` | toggle on `#files` | `bank-ui-panel:<bank>` stores `collapsed`; `#files` reopens in that state | - |
+| Files filters | `bank-ui-filters:<bank>` stored | search, sort and switches restore; a stored `kanban` kind resets to all and is rewritten empty | - |
+| Kanban board | board state changed | saved per bank and restored on load; a repeat restore on the same bank is ignored | - |
 
-### 2. Freshness chip and Run now
+### 3. Kanban board, sidebar and drawer
 
-**Trigger/Input**: `GET /api/state` `freshness` (`lastSnapshotAt()` against `audit.snapshot_hours`, `lastCurateAt()` against `curate.freshness_days`, lock and running state).
+**Trigger/Input**: `#kanban`; Kanban drag, tag actions, right rail tabs, card click, or drop on `blocked`.
 
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `/api/state` | snapshot and curate older than their periods | `freshness.snapshot` and `freshness.curate` carry `lastAt` and `periodMs`; `#status-chip` gets `stale`, text `snap <age> ago` and `curate <age> ago`; the Live Overview `#p-ov-needs` panel lists both with `Run now` buttons | - | test: bin/feature/live/serve.test.mjs "api & ui: freshness chip, Needs-you card, and POST /api/run-bg" |
-| freshness state | fresh, stale, never run, running | `freshnessState`, `freshnessChipText` and `needsYouLines` give the matching chip text and Needs-you lines | - | test: bin/feature/ui/core/dashboard.test.mjs "freshnessState, freshnessChipText, and needsYouLines reflect fresh, stale, never, and running states" |
-| stale lock or running record | holder process gone | freshness and Needs-you still report the stale run | - | test: bin/feature/live/serve.test.mjs "api: orphaned locks and stale running records do not suppress Needs-you or freshness" |
-| `Run now` | button clicked | `POST /api/run-bg?kind=<kind>` with `x-bank: 1`, then the view's `onRunStarted` refresh | - | test: bin/feature/ui/views/dashboard.test.mjs "dash wires Run now buttons in Needs-you panel to POST /api/run-bg and onRunStarted" |
-| `POST /api/run-bg` | `kind=curate` that cannot start | 409 `{ ok: false, kind, started: false, skipped: true, reason, message }` | missing `x-bank` header 403, a kind other than `snapshot` or `curate` 400 | test: bin/feature/live/serve.test.mjs "api & ui: freshness chip, Needs-you card, and POST /api/run-bg" |
+| Input | Condition | Observable result | On failure |
+|---|---|---|---|
+| open `#kanban` | normal | swimlane board by default (saved view wins; remembers columns, hidden columns, view, swimlane axis, collapsed groups, parent and tag filters, sidebar state and active tab; ignores legacy `group` and `stale` keys): a row per parent with open work coloured by its `color:` (one of the 12 named palette hues; any other value leaves the row uncoloured), a collapsed `CLOSED` section at the bottom for groups with nothing open (done within 14 days), `Parent \| Tag` swimlanes, parent colour chips and tag chips as filters | - |
+| open item | idle at `idle.amber_days` (7) or more | `idle <n>d` chip in the card footer row beside the kind and assignee chips, tiered amber 7d / orange 14d / red 30d (configurable, env-overridable); done items never carry one | - |
+| `running` or `review` item | Orca available | `/api/state` carries `workers: { leads, flags }` (served from an in-memory cache refreshed in the background after `serve.worker_cache_ttl_ms`; the first request after start carries none; the worker-list scan stops after `backlog.worker_list_stop_pages_count` consecutive pages with no worker of a `running`/`review` item); Kanban card shows one collapsed summary line per lead (alerted when lead or child is `failed` or `stopped`), toggling the child list without opening the card | omitted when Orca absent or fails (fail-open) |
+| Kanban drag | `POST /api/backlog-status?p=<item>&status=<lane>` | runs the `backlog status` logic, updates file `status:`, reload shows the new column | - |
+| Kanban drop | on `done`, unknown or done item, foreign Host, or missing `x-bank` header | 400 / 404 / 403, drop snaps back with an error | item file unchanged |
+| Kanban card tag | `+ tag` (Enter) or `×` on a tag chip: `POST /api/backlog-tag?p=<item>&action=add\|rm&tag=<slug>` | runs the `backlog tag` logic, updates the item's `tags:` field, reloads board with the chip; a done item is tagged through its own key | bad action or non-slug tag 400, unknown item 404, foreign Host or missing `x-bank` header 403; item file unchanged |
+| right rail | open `#kanban` | rail closed by default, opens on the clicked tab, state persists; under 1600px it folds triage and done without changing saved columns | - |
+| rail buttons | clicked | quota rail button, tab and close button trigger their corresponding actions | - |
+| Quota tab | `/api/quota` rows | grouped CLI blocks, bar colour by threshold, rail dot at 90% or more, 30 s cache | one row error stays isolated; fetch failure shows an error |
+| card click | opens drawer | drawer with breadcrumb, Intent, children, Todo and Comments sections; ref chips navigate; backdrop click or Esc closes | - |
+| card click | `/api/file` fails, or an older response arrives late | error state shown; the stale response is ignored | - |
+| drop on `blocked` | prompt shown | `Why blocked? (optional)` prompt: Save posts the comment, Skip omits it, Escape cancels | a refused move alerts `move failed: <server text>` |
 
-### 3. Dashboard shell and Live lens
+### 4. Reading and managing bank files
 
-**Trigger/Input**: `#dash` or a `#live/<topic>` hash; window picker.
+**Trigger/Input**: `#files`, `#config`, `#guards`, `#trash`; `POST /api/commit`, `POST /api/purge`, delete and restore actions.
 
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `dashboard.mjs` | open | 8-topic rail in standards order; `Live \| Audit` switch keeps the topic; each lens offers its own windows | - | test: bin/feature/ui/views/dashboard.test.mjs "dashboard shell renders 8-topic rail, Live\|Audit lens switch preserving topic, and lens-specific windows" |
-| `dashboard.mjs` | open | lens switch on top of `.mon-rail`, window picker in `.mon-head` | - | test: bin/feature/ui/views/dashboard.test.mjs "dash places Live/Audit on top of .mon-rail, window picker in .mon-head, and omits .mon-top and old stat cards" |
-| `live-overview.mjs` | Live Overview | Needs-you, since-you-last-looked, who-worked-when and each-area panels from `/api/live-overview` and `/api/live-cost` | - | test: bin/feature/ui/views/live-overview.test.mjs "live overview screen renders needs-you, since-you-last-looked, who-worked-when, and each-area panels" |
-| `live-tasks.mjs` | Live Tasks | race track, idle workers, open PR CI and done-in-window from `/api/live-tasks?win=`; window picker offers Today and 7 days only | - | test: bin/feature/ui/views/live-tasks.test.mjs "live tasks screen renders race track, idle workers with ch min-widths, open PR CI, and done in window", bin/feature/ui/views/dashboard.test.mjs "live tasks screen clamps window selector to Today and 7 days" |
-| `live-workers.mjs`, `live-quota.mjs` | Live Workers | KPIs, Gantt, CLI liveness, silent exits, idle workers and the quota panel registered into the same screen | quota load failure shows an error state | test: bin/feature/ui/views/live-workers.test.mjs "live workers screen renders KPIs, Gantt with G7 column, CLI liveness, silent exits, idle workers, and quota", bin/feature/ui/views/live-quota.test.mjs "live-quota renders error state when ui.api fails" |
-| `live-cost.mjs` | Live Cost | KPI strip, burn chart with the running day hollow and dashed, CLI columns, collapsed item x role table | - | test: bin/feature/ui/views/dashboard.test.mjs "live:cost renders KPI strip, burn chart with running day hollow/dashed, CLI columns, collapsed item x role table, and Today/7d windows" |
-| `live-rules.mjs` | Live Rules, window changed | KPIs, guard chart, graphify use and finding kinds; refetches `/api/live-rules?win=` | - | test: bin/feature/ui/views/live-rules.test.mjs "live rules screen renders KPIs, guard chart, graphify use, and finding kinds", "live rules screen fetches /api/live-rules when window changes" |
-| `live-reliability.mjs` | Live Reliability | loads `/api/adapters`, `/api/orca-errors`, `/api/hook-latency` and `/api/error-kinds`; tool and adapter counts | `/api/error-kinds` failure shows dashes, never 0 | test: bin/feature/ui/views/live-reliability.test.mjs "live reliability screen loads /api/adapters, /api/orca-errors, /api/hook-latency, and /api/error-kinds and shows tool and adapter counts without ghost tags", "errors by kind panel shows dashes instead of 0 when /api/error-kinds fails" |
-| `live-bank.mjs` | Live Bank, window changed | KPIs, Bank sync, Left behind and Log stub coverage; refetches `/api/live-bank` and `/api/check` | - | test: bin/feature/ui/views/live-bank.test.mjs "live bank screen renders KPIs, Bank sync SVG, Left behind scrollBox, and real Log stub coverage", "live bank screen fetches /api/live-bank and /api/check when window changes" |
-| `live-curate.mjs` | Live Curate, window changed | KPIs, current run pipeline, run funnel, batch time and last runs; refetches `/api/live-curate` | - | test: bin/feature/ui/views/live-curate.test.mjs "live curate screen renders KPIs, Current run pipeline, Run funnel SVG, Batch time, and Last runs SVG with failed glyph", "live curate screen fetches /api/live-curate when window changes" |
+| Input | Condition | Observable result | On failure |
+|---|---|---|---|
+| `#files` | tree, filters, refs, open file | maintains files tree, search/sort/filter state, referenced-by badges (loaded after first render via `GET /api/refs`), and selected file view | - |
+| delete | normal | file moved to the trash; restore moves it back | - |
+| trash entry | older than `trash.max_age_days` | purged automatically when the UI loads state | entries under the limit stay |
+| purge now | kind valid and `x-bank: 1` sent | trash entries of that kind purged | missing header 403, bad or missing kind 400 |
+| delete | a log or stub in `work/<p>/log/` (not archive) | 403 | file unchanged |
+| delete, read | traversal, symlink, not a bank file | 404 | file unchanged |
+| restore | bad id or path / not in trash / target exists / symlinked dir | 400 / 404 / 409 / 400 | trash copy stays |
+| commit | normal | local snapshot commit, never pushed; secret files held back | - |
+| commit | not a repo, detached HEAD, merge in progress, commit fails | 500 or 409 with the sync message | nothing committed |
+| state | unpushed commits | `ahead` count; null without upstream | - |
+| `#config` | open | Bank check and Session context cards, Dead knowledge count, context toggles post `POST /api/context` | `/api/check` or `/api/context` failure shows a message, never an empty row |
+| `#guards` | open | guards grouped by moment with effect chips and closed declarations (from `GET /api/guards`) | `/api/guards` failure shown; stale responses ignored; unreadable signals leave zero counts |
+| `#trash` | open | entries grouped with age and purge text; purge and restore buttons trigger their actions | - |
 
-### 4. Audit lens
+## Invariants
 
-**Trigger/Input**: `#audit/<topic>`; period selector; `GET /api/audit-measures`, `GET /api/audit-measure?id=`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `audit-overview.mjs`, `audit-tasks.mjs` | Audit Overview or Tasks | share one `/api/audit-measures` cache; report card, movers, changes and tasks panels | - | test: bin/feature/ui/views/dashboard.test.mjs "audit/overview and audit/tasks share /api/audit-measures cache and render report card, movers, changes, and tasks panels" |
-| `audit-workers.mjs`, `audit-cost.mjs`, `audit-rules.mjs`, `audit-reliability.mjs` | Audit Workers, Cost, Rules or Reliability | KPIs, charts and gap tags per screen | - | test: bin/feature/ui/views/audit-topics.test.mjs "audit/workers, audit/cost, audit/rules, and audit/reliability screens render KPIs, charts, and gap tags" |
-| `audit-rules.mjs` | Audit Rules, CLI filter changed | fetches measure results, KPI and stacked chart redraw for the CLI | - | test: bin/feature/ui/views/dashboard.test.mjs "audit/rules screen fetches measure results, renders KPI + stacked chart without needs G11, and switches CLI filter" |
-| `audit-reliability.mjs` | Audit Reliability | loads `/api/orca-errors` into the error-kind stacked chart and table | load failure and empty state shown | test: bin/feature/ui/views/audit-reliability.test.mjs "audit reliability screen loads /api/orca-errors and renders a-errkind stacked chart and table", "audit reliability screen handles load failure and empty state" |
-| `audit-bank.mjs`, `audit-curate.mjs` | Audit Bank or Curate | every topic panel; curate-cache breakdowns; empty measures drawn dashed | - | test: bin/feature/ui/views/audit-topics.test.mjs "audit/bank and audit/curate render all topic panels, restored curate-cache breakdowns, and empty dashed states" |
-| `audit-curate.mjs` | period selector changed | retry, funnel and scope panels follow the period | - | test: bin/feature/ui/views/audit-topics.test.mjs "audit/curate retry, funnel and scope panels follow the period selector" |
-
-### 5. Kanban sidebar and drawer
-
-**Trigger/Input**: Kanban right rail tabs; a card click; a card drop on `blocked`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| right rail | open `#kanban` | rail closed by default, opens on the clicked tab, state persists; under 1600px it folds triage and done without changing saved columns | - | test: bin/feature/live/serve.test.mjs "ui: kanban right sidebar rail closed by default, opens on clicked tab, persists state, folds triage/done under 1600px without mutating cols" |
-| rail buttons | clicked | quota rail button, tab and close button call their callbacks | - | test: bin/feature/ui/views/kanban/sidebar.test.mjs "kanbanSidebarEls wires quota rail button, tab, and close button through callbacks" |
-| Quota tab | `/api/quota` rows | grouped CLI blocks, bar colour by threshold, rail dot at 90% or more, 30 s cache | one row error stays isolated; fetch failure shows an error | test: bin/feature/ui/views/kanban/sidebar.test.mjs "renderQuota and ensureQuotaLoaded group CLIs, show rail dot, cache 30s, and handle failure" |
-| card click | `openDrawer` | drawer with breadcrumb, Intent, children, Todo and Comments sections; ref chips navigate; backdrop click or Esc closes | - | test: bin/feature/ui/views/kanban/drawer.test.mjs "openDrawer renders sections, toggles todo/comments, navigates ref chips, and closes on backdrop or Esc" |
-| card click | `/api/file` fails, or an older response arrives late | `drawer-error` state; the stale response is ignored | - | test: bin/feature/ui/views/kanban/drawer.test.mjs "openDrawer renders drawer-error when /api/file fails and ignores stale responses" |
-| drop on `blocked` | `blockedPromptEl` | `Why blocked? (optional)` prompt: Save posts the comment, Skip omits it, Escape cancels | a refused move alerts `move failed: <server text>` | test: bin/feature/ui/views/kanban/drawer.test.mjs "moveCard and blockedPromptEl handle blocked prompt, Save, Skip, Escape, and move failures" |
-
-### 6. Files, Config, Guards and Trash views
-
-**Trigger/Input**: `#files`, `#config`, `#guards`, `#trash`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `files.mjs` | tree, filters, refs, open file | `filterFiles`, `draw`, `buildRefs` and `show` keep the files view state | - | test: bin/feature/ui/views/files.test.mjs "scopeChip, group, baseSort, filterFiles, draw, buildRefs, and show manage files view state" |
-| `config.mjs` | open `#config` | Bank check and Session context cards, Dead knowledge count, context toggles post `POST /api/context` | `/api/check` or `/api/context` failure shows a message, never an empty row | test: bin/feature/ui/views/config.test.mjs "checkCard, contextCard, healthRow, and configView render both cards, Dead knowledge, and toggle POST", "healthRow shows a visible message when /api/check or /api/context fails, never an empty row" |
-| `guards.mjs` | open `#guards` | guards grouped by moment with effect chips and closed declarations | `/api/guards` failure shown; stale responses ignored | test: bin/feature/ui/views/guards.test.mjs "guardsView groups rows by moment, renders chips and closed declarations", "openGuards fetches /api/guards, handles failure, and ignores stale responses" |
-| `trash.mjs` | open `#trash` | entries grouped with age and purge text; purge and restore buttons call their callbacks | - | test: bin/feature/ui/views/trash.test.mjs "trashView renders grouped entries with age/purge text and wires purge/restore callbacks" |
-
-### 7. Dashboard and sidebar API
-
-**Trigger/Input**: `GET` requests from the views; `POST` with `x-bank: 1`.
-
-| Input | Condition | Observable result | On failure | Proven by |
-|---|---|---|---|---|
-| `GET /api/live-cost?win=` | `today`, `7d`, `2w`, `1m` | JSON `{ win, rows, missing, now }` for that window | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/live-cost returns live per-session cost JSON for today and 7d windows" |
-| `GET /api/live-tasks?win=` | `7d` | JSON `{ win, now, byItem, merges }` for 7 days | any other `win` is `today` | test: bin/feature/live/serve.test.mjs "serve: GET /api/live-tasks, live-workers, live-overview, live-rules and live-bank return JSON for the requested window; tasks clamp to today\|7d, an unknown win is today" |
-| `GET /api/live-workers`, `/api/live-overview`, `/api/live-rules`, `/api/live-bank` `?win=` | `today`, `7d`, `2w`, `1m` | JSON with that `win` and `now`; Bank carries `sync`, `leftovers`, `stubs`; Workers carries `dispatches` | an unknown `win` is `today` | test: bin/feature/live/serve.test.mjs "serve: GET /api/live-tasks, live-workers, live-overview, live-rules and live-bank return JSON for the requested window; tasks clamp to today\|7d, an unknown win is today" |
-| `GET /api/live-curate?win=` | curate runs in the window | JSON with that `win` and `summary.runs`, `summary.accepted` | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/live-curate returns live curate JSON for today and 7d windows" |
-| `GET /api/quota` | 9router or Orca absent | 200 `{ rows, errors }` | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/quota returns 200 with { rows, errors } even when 9router and orca are absent" |
-| `GET /api/adapters` | normal | JSON `{ clis, events, matrix, errors, updatedAt }` from `adapterStatus()` | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/adapters returns the CLI x hook-event matrix with error counts" |
-| `GET /api/orca-errors` | normal | JSON `{ rows, byClass, total }`, newest first | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/orca-errors returns { rows, byClass, total } sorted newest first" |
-| `GET /api/hook-latency?win=` | normal | JSON `{ win, rows }` sorted by CLI then event | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/hook-latency returns { win, rows } sorted by cli then event" |
-| `GET /api/error-kinds?win=` | normal | JSON `{ win, tool, adapter }` for the window | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/error-kinds returns { win, tool, adapter } for the requested window" |
-| `GET /api/audit-measures` | normal | kept measure results without dropped measures, plus cached merged PRs tagged `prompt` or `guard` | - | test: bin/feature/live/serve.test.mjs "serve: GET /api/audit-measures returns kept measure results, excludes dropped measures, and includes cached PRs" |
+- Non-loopback `Host` headers and mutation requests without `x-bank: 1` are rejected with 403.
+- Logs and stubs in `work/<p>/log/` (outside `archive/`) cannot be deleted through the UI.
+- Traversal paths and symlinks outside the bank are rejected with 404 on read and delete.
+- UI snapshot commits stay local and never push; files matching secret-detection patterns are held back.
 
 ## Reference
 
+- `docs/audit/ui-lenses.md`: Live and Audit dashboard lenses, freshness chip details, and dashboard API.
 - `docs/map/bank-ui.md`: module layout and serving path.
 - `docs/policies/dashboard-standards.md`: dashboard rules.
-- [Memory README](README.md) § 11 UI: server and Kanban board rows.
+- [Memory README](README.md): bank CLI commands and invariants.

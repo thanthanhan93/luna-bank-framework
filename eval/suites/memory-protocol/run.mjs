@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Memory-bank eval harness. Spec: docs/spec/memory/eval.md. Usage: see README.md
+// Memory-bank eval harness. Usage: see README.md
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';

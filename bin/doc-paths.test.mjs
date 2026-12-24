@@ -13,8 +13,6 @@ const LIVING_TARGETS = [
   'docs/map.md',
   'docs/project-index.md',
   'docs/map',
-  'docs/guide',
-  'docs/overview',
   'docs/policies',
   'docs/spec',
   'docs/reference',

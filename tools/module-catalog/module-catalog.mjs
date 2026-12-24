@@ -1,4 +1,4 @@
-// Tool: generates 09-module-catalog.json from module and tool first-line headers. Run: node tools/module-catalog/module-catalog.mjs. Used by: owner.
+// Tool: generates 09-module-catalog.json from module and tool first-line headers. Run: node tools/module-catalog/module-catalog.mjs [--check]. Used by: owner.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, basename } from 'node:path';
@@ -165,6 +165,15 @@ export function drift(spec, modules) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8', timeout: gitMs() }).trim();
-  writeFileSync(join(REPO, SPEC_PATH), `${JSON.stringify(buildSpec(catalog(), rev), null, 2)}\n`);
+  if (process.argv.includes('--check')) {
+    const spec = JSON.parse(readFileSync(join(REPO, SPEC_PATH), 'utf8'));
+    const d = drift(spec, catalog());
+    if (d.missing.length || d.extra.length) {
+      console.error(JSON.stringify(d, null, 2));
+      process.exit(1);
+    }
+  } else {
+    const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8', timeout: gitMs() }).trim();
+    writeFileSync(join(REPO, SPEC_PATH), `${JSON.stringify(buildSpec(catalog(), rev), null, 2)}\n`);
+  }
 }
