@@ -1,13 +1,21 @@
 # Knowledge note format
 
+## Before writing
+
+- Search the subject with `bank search <terms>`, then re-read the note right before editing it. Create a note only when none covers the subject.
+- When the owner states a fact, check it if this session can. When it cannot, write it with the owner's quote as `source`; when it also contradicts a note, leave the note and ask the owner.
+- When a note is wrong or outdated, re-check the source, invalidate the wrong line and add the correct one.
+- When a repo's purpose, docs place, entry point or link to another repo changes, update its `overview.md` in the same task.
+- Name every note you changed in the reply.
+
 ## Note format
 
-File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one subject (flow, entity or system) per note; each fact passes the knowledge test.
+File `knowledge/<scope>/<slug>.md`, `<scope>` = the project folder name, or `global` for a fact that needs no specific repo; one subject (flow, entity or system) per note; each fact passes the knowledge test.
 
 ```
 ---
 created: YYYY-MM-DD
-summary: <glossary `summary:`>
+summary: <one line, at most 80 characters>
 invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 ---
 - <fact, short> (source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">)
@@ -26,16 +34,16 @@ invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 A fact joins a subject note iff all five hold:
 
 1. **Subject we do not build.** Another team's system or table, a tool, or a data source.
-2. **Learned, not read.** It came from a probe, a measurement, an incident or the user, and no cheap source holds it: the tool's docs or `--help`, repo docs, bank docs, an ADR, a wiki, a skill or a rule (cheap = one search or one help command). A cheap source exists: add a pointer to it in the owner project's overview instead (`global` has no overview: add nothing).
+2. **Learned, not read.** It came from a probe, a measurement, an incident or the user, and no cheap source holds it: the tool's docs or `--help`, repo docs, bank docs, an ADR, a wiki, a skill or the group guide (cheap = one search or one help command). A cheap source exists: add a pointer to it in the owner project's overview instead (`global` has no overview: add nothing).
 3. **Stable.** Still true next month; truth changes only by events outside our own activity. Version pinning declares the boundary. Dated past events ("on D, X scored Y") of external systems are fixed facts and pass; snapshots (row counts, run results, present-tense "X passing") are log material.
 4. **Re-checkable.** Each fact carries a `source:` any session can re-check, against the world or with the user.
 5. **One subject per note; declarative facts.** An agent reading only the note can describe the subject end to end; each fact states what is true.
 
-Rejected, with their home: our own code, design or decisions → docs (Where behaviour facts live); a procedure → skill; resident behaviour → rule; a user preference → rule or skill, routed per protocol Skills "Route the order".
+Rejected, with their home: our own code, design or decisions → docs (Where behaviour facts live); how the owner wants work done, procedures included → the group inbox (`bank group inbox "<line>"`).
 
 ## Where behaviour facts live
 
-Home = colocated with the actor that can make the fact false: repo docs for repos we build, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems. A repo declared docless or taking no docs PRs (in a knowledge note or overview) keeps its docs in bank `docs/<p>/` (layout: glossary Bank docs); `bank search` finds them. Two-actor facts: prefer the home this session can write to now. A user preference is never a knowledge note (knowledge test, Rejected).
+Home = colocated with the actor that can make the fact false: repo docs for repos we build, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems. A repo declared docless or taking no docs PRs (in a knowledge note or overview) keeps its docs in bank `docs/<p>/` (same layout as a repo `docs/`); `bank search` finds them. Two-actor facts: prefer the home this session can write to now. A user preference is never a knowledge note (knowledge test, Rejected).
 
 ## Overview note
 
@@ -45,7 +53,7 @@ Template (headings verbatim; drop any heading with no content, never write `none
 
 ```
 ---
-summary: <what the project does; glossary `summary:`>
+summary: <what the project does; one line, at most 80 characters>
 source: <files actually read: README, docs/map.md, layout, a Confluence URL>
 created: YYYY-MM-DD
 ---
@@ -70,5 +78,5 @@ Rules:
 - `source` lists the files read when the overview is created or after an `Overview rewrite`; a pointer edit leaves `source` unchanged.
 - Never index the project's other notes in the overview (`bank search` finds them).
 - Session pointer edit (add or replace a verified-wrong pointer):
-  Put the line under its section (create the heading if absent, leave the rest of a legacy overview as is); on replace, also follow protocol `Overview note` Change.
+  Put the line under its section (create the heading if absent, leave the rest of a legacy overview as is); on replace, also fix every line in that overview naming the old value.
   When the other project has no overview and its checkout exists, create it from README (folder = its bank project name).

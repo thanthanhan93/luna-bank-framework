@@ -1,6 +1,15 @@
 # Backlog item lifecycle
 
-Who moves a backlog item through its statuses, and when. Item format and command flags: `backlog.md`; status meanings: glossary `Item status`.
+Who moves a backlog item through its statuses, and when. Item format and command flags: `backlog.md`.
+
+## Statuses
+- `triage`: a raw idea, not yet a task.
+- `todo`: waits on another item, a condition or the owner (`waits-on:`).
+- `ready`: has `Intent:` and nothing to wait on.
+- `running`: an agent is working on it; others keep off.
+- `review`: a reviewer or the owner checks the plan or PR.
+- `blocked`: an obstacle stops it from finishing.
+- `done`: finished; the file is in `backlog/done/`.
 
 ## Mover
 - Status mover: the bot or coordinator when one runs the item; otherwise the session holding the item's link. Every other session records progress with `backlog comment` and never runs `backlog status`.
