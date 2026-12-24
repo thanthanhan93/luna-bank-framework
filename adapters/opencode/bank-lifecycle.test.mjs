@@ -280,7 +280,7 @@ test('opencode marked worker: uses child context and sends agent_id, with top_le
   assert.equal('top_level_worker' in childExec, false);
 });
 
-test('opencode marked worker in group memory gets full me.md and guide; a real child subagent omits Replies/Decisions', async () => {
+test('opencode marked worker and real child subagent in group memory get compact me.md and guide without Replies/Decisions or protocol', async () => {
   const b = t(), home = t(), r = mkrepo('oc-grp-worker');
   mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
   writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
@@ -294,12 +294,12 @@ test('opencode marked worker in group memory gets full me.md and guide; a real c
   assert.equal(reg.status, 0, reg.stderr);
   await withReal('context:role,context:subagent', async p => {
     const worker = await p.system('ses_oc_grp_worker');
-    assert.match(worker, /## Replies/);
-    assert.match(worker, /REPLIES_WORD/);
-    assert.match(worker, /## Decisions/);
-    assert.match(worker, /DECISIONS_WORD/);
+    assert.match(worker, /BEFORE_ACTING_WORD/);
     assert.match(worker, /# Group cds guide/);
     assert.match(worker, /GUIDE_WORD/);
+    assert.doesNotMatch(worker, /## Replies|REPLIES_WORD/);
+    assert.doesNotMatch(worker, /## Decisions|DECISIONS_WORD/);
+    assert.doesNotMatch(worker, /Group memory protocol/);
     assert.doesNotMatch(worker, /Said today/);
     const child = await p.system('ses_oc_grp_child');
     assert.match(child, /BEFORE_ACTING_WORD/);
@@ -307,6 +307,8 @@ test('opencode marked worker in group memory gets full me.md and guide; a real c
     assert.match(child, /GUIDE_WORD/);
     assert.doesNotMatch(child, /## Replies|REPLIES_WORD/);
     assert.doesNotMatch(child, /## Decisions|DECISIONS_WORD/);
+    assert.doesNotMatch(child, /Group memory protocol/);
+    assert.doesNotMatch(child, /Said today/);
   }, {
     dir: r,
     env,
