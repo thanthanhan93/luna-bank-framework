@@ -74,11 +74,14 @@ export function resolveGroup(cwd, bank = BANK) {
   return { kind: 'none' };
 }
 
+const SECRET_PREFIX = '(?<![\\p{L}\\p{N}_])(?:api[_-]?key|secret|password|passwd|passcode|token|mật khẩu|mat khau|mật mã|mã khoá|mã khóa)(?![\\p{L}\\p{N}_])(?:\\s+của\\s+\\p{L}+(?:\\s+\\p{L}+)?)?';
+const SECRET_VALUE_GUARD = '["\']?(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])';
+const SECRET_KV_RE = new RegExp(
+  `${SECRET_PREFIX}(?:\\s*[:=]\\s*|\\s+(?:là|is)\\s*[:=]\\s*)${SECRET_VALUE_GUARD}[^\\s"\'<>]{4,}`,
+  'giu',
+);
 const SECRET_WORD_RE = new RegExp(
-  '(?<![\\p{L}\\p{N}_])(?:api[_-]?key|secret|password|passwd|passcode|token|mật khẩu|mat khau|mật mã|mã khoá|mã khóa)(?![\\p{L}\\p{N}_])'
-  + '(?:\\s+của\\s+\\p{L}+(?:\\s+\\p{L}+)?)?'
-  + '(?:\\s*[:=]\\s*|\\s+(?:là|is)\\s*[:=]?\\s+)'
-  + '["\']?(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])[^\\s"\'<>]{4,}',
+  `${SECRET_PREFIX}\\s+(?:là|is)\\s+${SECRET_VALUE_GUARD}([^\\s"\'<>]{4,})`,
   'giu',
 );
 const BARE_PASS_RE = new RegExp(
@@ -86,10 +89,15 @@ const BARE_PASS_RE = new RegExp(
   + '["\']?(?=[^\\s"\'<>]*[0-9.])(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])[^\\s"\'<>]{4,}',
   'giu',
 );
+const SECRET_CHAR_RE = /[\d]|[^\p{L}\p{N}\s"'<>]/u;
+const LOWER_RE = /\p{Ll}/u;
+const UPPER_RE = /\p{Lu}/u;
+const looksLikeSecretValue = v => SECRET_CHAR_RE.test(v) || (LOWER_RE.test(v) && UPPER_RE.test(v));
 
 export function redactText(t) {
   return redact(String(t))
-    .replace(SECRET_WORD_RE, '[redacted]')
+    .replace(SECRET_KV_RE, '[redacted]')
+    .replace(SECRET_WORD_RE, (m, val) => (looksLikeSecretValue(val) ? '[redacted]' : m))
     .replace(BARE_PASS_RE, '[redacted]')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted]')
     .replace(/(?:\+84|0)(?:[\s.-]?\d){9}\b/g, '[redacted]')

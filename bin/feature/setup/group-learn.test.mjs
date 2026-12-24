@@ -191,6 +191,54 @@ test('short secrets and 12-digit ids do not reach guide.md, howto, cases or inbo
   assert.match(howto, /2026-12-23/);
 });
 
+test('sentence secrets are redacted while ordinary words after là/is stay unchanged', async () => {
+  const { bank, dir, repo } = setup();
+  const planted = [
+    'mật khẩu là hunter2',
+    'mật khẩu của tôi là hunter2',
+    'pass abc.def.1',
+    'PASSWORD=a.b.c',
+  ];
+  const ordinary = [
+    'mật khẩu của tôi là mạnh nhất',
+    'password is required for login',
+    'secret is stored in vault',
+  ];
+  const now = Date.parse('2026-12-23T19:00:00.000Z');
+  for (const [i, line] of [...planted, ...ordinary].entries()) {
+    appendInbox('cds', `note: ${line}`, { bank, now: now + i * 1000 });
+  }
+  const ask = async req => {
+    if (req.model === scanModel) {
+      return { text: `1 | ${planted.join(' ; ')} | Never save ${planted.join(' ; ')} or ${ordinary.join(' ; ')}`, cost: 0.1 };
+    }
+    return { text: [
+      `1 | ADD | guide | Keep: ${planted.join(' ; ')} ; ${ordinary.join(' ; ')}`,
+      `i1 | ADD | howto:sentences.md | Ref: ${planted.join(' ; ')} ; ${ordinary.join(' ; ')}`,
+    ].join('\n'), cost: 0.1 };
+  };
+  seedCursor(bank, 'cds', { runs: 3 });
+  const res = await learnGroup({
+    name: 'cds', bank, dry: false, nowMs: Date.parse('2026-12-23T20:00:00.000Z'), sinceMs: 0,
+    ask,
+    reader: () => [msg(repo, `keep ${planted.join(' ; ')}`)],
+  });
+  assert.equal(res.error, undefined);
+  const guide = readFileSync(join(dir, 'guide.md'), 'utf8');
+  const howto = readFileSync(join(dir, 'howto', 'sentences.md'), 'utf8');
+  const cases = readFileSync(join(dir, 'cases.jsonl'), 'utf8');
+  const inbox = readFileSync(join(dir, 'inbox.jsonl'), 'utf8');
+  for (const [name, raw] of [['guide', guide], ['howto', howto], ['cases', cases], ['inbox', inbox], ['report', res.report]]) {
+    assert.ok(!raw.includes('hunter2'), `${name} leaks hunter2`);
+    assert.ok(!raw.includes('abc.def.1'), `${name} leaks abc.def.1`);
+    assert.ok(!raw.includes('a.b.c'), `${name} leaks a.b.c`);
+  }
+  for (const keep of ordinary) {
+    assert.ok(guide.includes(keep), `guide cut ordinary phrase: ${keep}`);
+    assert.ok(howto.includes(keep), `howto cut ordinary phrase: ${keep}`);
+  }
+});
+
 test('dry run writes nothing and reports diff, before/after and cost', async () => {
   const { bank, dir } = setup();
   writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: '2026-12-23T19:00:00.000Z', text: 'do the thing' }) + '\n');
