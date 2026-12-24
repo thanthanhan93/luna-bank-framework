@@ -132,7 +132,7 @@ test('findOldWording finds remaining occurrences by file without line numbers', 
 });
 
 test('affectedCurateRoles maps changed curate files and curate-<role>.md agent files to roles', () => {
-  assert.deepEqual(affectedCurateRoles(['prompts/protocol/log.md']), ['extractor']);
+  assert.deepEqual(affectedCurateRoles(['prompts/commands/curate/references/log-sections.md']), ['extractor']);
   assert.deepEqual(
     affectedCurateRoles(['prompts/commands/curate/agents/curate-drafter.md']),
     ['drafter'],
@@ -167,7 +167,7 @@ test('checkCurateSliceValues scopes protocol checks to changed lines inside slic
   assert.deepEqual(
     checkCurateSliceValues(
       'extractor',
-      [{ file: 'prompts/protocol/log.md', content: protocolDoc, changedLines: new Set() }],
+      [{ file: 'prompts/commands/curate/references/log-sections.md', content: protocolDoc, changedLines: new Set() }],
       sliceOut,
     ),
     [],
@@ -176,7 +176,7 @@ test('checkCurateSliceValues scopes protocol checks to changed lines inside slic
   assert.deepEqual(
     checkCurateSliceValues(
       'extractor',
-      [{ file: 'prompts/protocol/log.md', content: protocolDoc, changedLines: new Set([3, 6]) }],
+      [{ file: 'prompts/commands/curate/references/log-sections.md', content: protocolDoc, changedLines: new Set([3, 6]) }],
       sliceOut,
     ),
     ['context agent extractor slice missing cited value: 77'],

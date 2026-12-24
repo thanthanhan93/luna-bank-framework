@@ -120,13 +120,23 @@ test('check: a protocol part over the Claude 10,000 cap fails even when the prot
   assert.doesNotMatch(r.stdout, /^context protocol: /m);
 });
 
-test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
+test('lintLog: valid logs clean; markdown heading, missing or out-of-order heading warn', () => {
   const ok = 'Done:\n- x\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n- f\n\nOpen:\n- none\n';
+  const plain = 'Done:\n- x\n\nOpen:\n- none\n';
+  const mdWarn = "warn: r markdown heading: use plain 'Done:', 'Open:', 'Handoff:' (historical 'Failures:', 'Lessons:', 'Facts:')";
   assert.deepEqual(lintLog(ok, 'r'), []);
-  assert.deepEqual(lintLog(ok.replace('Done:', '## Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
-  assert.deepEqual(lintLog(ok.replace('Done:', '# Done:'), 'r'), ["warn: r markdown heading: use plain 'Done:' lines"]);
+  assert.deepEqual(lintLog(ok + 'Handoff:\n- next\n', 'r'), []);
+  assert.deepEqual(lintLog(plain, 'r'), []);
+  assert.deepEqual(lintLog(plain + '\nHandoff:\n- next\n', 'r'), []);
+  assert.deepEqual(lintLog(plain.replace('Done:', '## Done:'), 'r'), [mdWarn]);
+  assert.deepEqual(lintLog(ok.replace('Done:', '## Done:'), 'r'), [mdWarn]);
+  assert.deepEqual(lintLog(ok.replace('Done:', '# Done:'), 'r'), [mdWarn]);
+  assert.deepEqual(lintLog(plain + '\n## Handoff:\n- next\n', 'r'), [mdWarn]);
   assert.match(lintLog(ok.replace(/Lessons:\nnone\n\n/, ''), 'r')[0], /^warn: r headings: need Done:/);
   assert.match(lintLog(ok.replace('Facts:', 'Fact:').replace('Failures:', 'Facts:'), 'r')[0], /headings/);
+  assert.match(lintLog(plain.replace(/Open:\n- none\n/, ''), 'r')[0], /headings/);
+  assert.match(lintLog('Open:\n- none\n\nDone:\n- x\n', 'r')[0], /headings/);
+  assert.match(lintLog('Done:\n- x\n\nHandoff:\n- next\n\nOpen:\n- none\n', 'r')[0], /headings/);
 });
 
 test('check: budget, frontmatter, url source failures', () => {
@@ -292,16 +302,19 @@ test('check: stale refs in knowledge warn, exit stays 0', () => {
 
 test('K7 check: log heading warnings, warn only (no length cap)', () => {
   const bank = tmp();
-  const good = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
+  const good = ['Done:', '- a', 'Open:', '- none'].join('\n') + '\n';
+  const legacy = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
   put(bank, 'work/k7/log/2026-01-01-0100-good.md', good);
   put(bank, 'work/k7/log/2026-01-01-0150-handoff.md', good + 'Handoff:\n- stopped after tests (backlog my-item)\n');
+  put(bank, 'work/k7/log/2026-01-01-0160-legacy.md', legacy);
+  put(bank, 'work/k7/log/2026-01-01-0170-legacy-handoff.md', legacy + 'Handoff:\n- stopped after tests (backlog my-item)\n');
   put(bank, 'work/k7/log/2026-01-01-0200-long.md', good + Array.from({ length: 30 }, (_, i) => `- l${i}`).join('\n') + '\n');
-  put(bank, 'work/k7/log/2026-01-01-0300-order.md', ['Failures:', 'Done:', 'Lessons:', 'Facts:', 'Open:'].join('\n') + '\n');
+  put(bank, 'work/k7/log/2026-01-01-0300-order.md', ['Open:', '- none', 'Done:', '- a'].join('\n') + '\n');
   put(bank, 'work/k7/log/2026-01-01-0400-md.md', '---\nclosed: 2026-01-01T00:00:00Z\n---\n' + good.split('\n').map(l => /:$/.test(l) ? `## ${l}` : l).join('\n'));
   put(bank, 'work/k7/log/2026-01-01-0500-stub-abcdefgh.md', 'nothing\n');
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /0100-good|0150-handoff|0500-stub/);
+  assert.doesNotMatch(r.stdout, /0100-good|0150-handoff|0160-legacy|0170-legacy-handoff|0500-stub/);
   assert.doesNotMatch(r.stdout, /0200-long/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);

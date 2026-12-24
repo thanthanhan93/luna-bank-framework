@@ -77,12 +77,24 @@ export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {
   return bad;
 }
 
+const LOG_HEADINGS = ['Done', 'Failures', 'Lessons', 'Facts', 'Open', 'Handoff'];
+const LOG_SHAPES = [['Done', 'Open'], ['Done', 'Failures', 'Lessons', 'Facts', 'Open']];
+/** @param {string[]} lines @param {string} h */
+const logHeadingAt = (lines, h) => lines.findIndex(l => new RegExp(`^(?:#+\\s+)?${h}:`).test(l));
+/** @param {string[]} lines */
+function logHeadingsOk(lines) {
+  const present = LOG_HEADINGS.filter(h => logHeadingAt(lines, h) >= 0).sort((a, c) => logHeadingAt(lines, a) - logHeadingAt(lines, c));
+  const tail = present.includes('Handoff') ? ['Handoff'] : [];
+  return LOG_SHAPES.some(shape => {
+    const want = [...shape, ...tail];
+    return present.length === want.length && want.every((h, i) => present[i] === h);
+  });
+}
 /** @param {string} body @param {string} rel */
 export const lintLog = (body, rel) => {
   const b = body.replace(/\n$/, '').split('\n'), w = /** @type {string[]} */ ([]);
-  const at = ['Done', 'Failures', 'Lessons', 'Facts', 'Open'].map(h => b.findIndex(l => new RegExp(`^(?:#+\\s+)?${h}:`).test(l)));
-  if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) w.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
-  if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
+  if (!logHeadingsOk(b)) w.push(`warn: ${rel} headings: need Done:, Open: in order with optional Handoff: after Open (historical Done:, Failures:, Lessons:, Facts:, Open:)`);
+  if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open|Handoff):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:', 'Open:', 'Handoff:' (historical 'Failures:', 'Lessons:', 'Facts:')`);
   return w;
 };
 const TOOL_MOMENTS = new Set(['before-tool', 'after-tool', 'subagent-start']);

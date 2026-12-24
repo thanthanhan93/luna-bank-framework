@@ -210,9 +210,9 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(gl, /Holds Purpose and pointers only/);
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
-  assert.match(km, /follow protocol `Overview note` Change/);
+  assert.match(km, /also fix every line in that overview naming the old value/);
   const lg = readFileSync(fileURLToPath(new URL('../../../prompts/protocol/log.md', import.meta.url)), 'utf8');
-  assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
+  assert.match(lg, /Headings `Done:`, `Open:` and, only when handing over, `Handoff:`, in that order/);
   assert.match(lg, /\(bank: <path>\)/);
 });
 
@@ -564,7 +564,7 @@ test('context agent: prints role prompt, exits 0, under SLICE_MAX, validates rol
   const ex = run(bank, repo, 'context', 'agent', 'extractor');
   assert.equal(ex.status, 0);
   assert.equal(ex.stderr, '');
-  assert.match(ex.stdout, /<!-- prompts\/protocol\/log\.md -->/);
+  assert.match(ex.stdout, /<!-- prompts\/commands\/curate\/references\/log-sections\.md -->/);
   assert.match(ex.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(ex.stdout, /### Scope/);
   assert.match(ex.stdout, /## Failures/);

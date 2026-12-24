@@ -6,7 +6,7 @@ import { sliceMarkdownSections } from '../infra/sections.mjs';
 /** @type {Record<string, Array<{ file: string, headings: string[] }>>} */
 export const ROLE_SECTIONS = {
   extractor: [
-    { file: 'prompts/protocol/log.md', headings: ['Failures', 'Lessons'] },
+    { file: 'prompts/commands/curate/references/log-sections.md', headings: ['Failures', 'Lessons'] },
     { file: 'prompts/protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer'] }
   ],
   drafter: [
