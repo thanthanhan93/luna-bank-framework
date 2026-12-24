@@ -213,6 +213,29 @@ const SCAN_SYS = [
   'Output only those lines, or NONE.',
 ].join('\n');
 
+const SCAN_ATTEMPTS = 3;
+const SCAN_RETRY_REMINDER = 'Your previous output for this batch was malformed. Each flagged line must be exactly `<n> | <owner words> | <narrowest lesson>` on one line, or output `NONE` when nothing is flagged.';
+
+function parseScanOutput(text, known, seen, batchNo) {
+  const lines = String(text ?? '').split('\n').map(l => l.trim()).filter(Boolean);
+  if (!lines.length) throw new Error(`scan returned no output for batch ${batchNo}`);
+  if (lines.length === 1 && /^NONE$/i.test(lines[0])) return [];
+  const out = [];
+  const local = new Set();
+  for (const line of lines) {
+    const m = /^(\d+)\s*\|\s*(.*?)\s*\|\s*(.*)$/.exec(line);
+    if (!m) throw new Error(`invalid scan output: ${clipText(line, 160)}`);
+    const n = Number(m[1]);
+    if (!known.has(n)) throw new Error(`scan output names unknown line ${n}`);
+    if (seen.has(n) || local.has(n)) throw new Error(`scan output repeats line ${n}`);
+    const lesson = m[3].trim();
+    if (!lesson) throw new Error(`scan output has empty lesson for line ${n}`);
+    local.add(n);
+    out.push({ n, words: m[2].trim(), lesson });
+  }
+  return out;
+}
+
 async function scanMessages({ messages, group, ask }) {
   const repoLabel = makeRepoLabel(group);
   const flags = [];
@@ -221,22 +244,24 @@ async function scanMessages({ messages, group, ask }) {
   for (let i = 0; i < messages.length; i += 40) {
     const batch = messages.slice(i, i + 40);
     const input = batch.map(m => JSON.stringify({ n: m.n, repo: repoLabel(m.cwd), before: m.before, msg: m.msg })).join('\n');
-    const res = await ask({ model: cfg('group_memory.learn_scan_model'), system: SCAN_SYS, input });
-    cost += Number(res?.cost) || 0;
     const known = new Set(batch.map(m => m.n));
-    const lines = String(res?.text ?? '').split('\n').map(l => l.trim()).filter(Boolean);
-    if (!lines.length) throw new Error(`scan returned no output for batch ${i / 40 + 1}`);
-    if (lines.length === 1 && /^NONE$/i.test(lines[0])) continue;
-    for (const line of lines) {
-      const m = /^(\d+)\s*\|\s*(.*?)\s*\|\s*(.*)$/.exec(line);
-      if (!m) throw new Error(`invalid scan output: ${clipText(line, 160)}`);
-      const n = Number(m[1]);
-      if (!known.has(n)) throw new Error(`scan output names unknown line ${n}`);
-      if (seen.has(n)) throw new Error(`scan output repeats line ${n}`);
-      const lesson = m[3].trim();
-      if (!lesson) throw new Error(`scan output has empty lesson for line ${n}`);
-      seen.add(n);
-      flags.push({ n, words: m[2].trim(), lesson });
+    let batchFlags;
+    let lastError;
+    for (let attempt = 0; attempt < SCAN_ATTEMPTS; attempt++) {
+      const system = attempt === 0 ? SCAN_SYS : `${SCAN_SYS}\n${SCAN_RETRY_REMINDER}`;
+      const res = await ask({ model: cfg('group_memory.learn_scan_model'), system, input });
+      cost += Number(res?.cost) || 0;
+      try {
+        batchFlags = parseScanOutput(res?.text, known, seen, i / 40 + 1);
+        break;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (!batchFlags) throw lastError;
+    for (const f of batchFlags) {
+      seen.add(f.n);
+      flags.push(f);
     }
   }
   return { flags, cost };
