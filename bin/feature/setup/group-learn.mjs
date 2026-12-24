@@ -574,7 +574,8 @@ export async function learnGroup({ name, bank = BANK, home = HOME, dry = false, 
   let pendingIssues = [];
   const prevCursor = readCursor(name, bank);
   const resolvedSince = sinceMs === undefined ? (prevCursor ? prevCursor.lastRunAtMs : firstRunSinceMs(nowMs, initialSinceMs, home)) : sinceMs;
-  const runNumber = (prevCursor?.runs ?? 0) + 1;
+  const prevRuns = prevCursor?.runs ?? 0;
+  const runNumber = prevRuns + 1;
   const proposeOnly = runNumber <= 3;
   const prevPending = prevCursor?.pending ?? [];
   if (!dry && sinceMs === undefined && !existsSync(cursorPath(name, bank))) {
@@ -594,7 +595,7 @@ export async function learnGroup({ name, bank = BANK, home = HOME, dry = false, 
       const unsure = malformed.map(m => ({ text: 'malformed inbox line kept', words: clipText(m.line, 200) }));
       if (!unsure.length) {
         const report = buildReport({ name, untilMs, files, changes: [], meProposals: [], unsure: [], unsureBy: new Map(), issues: pendingIssues });
-        if (!dry) writeCursor(name, bank, { lastRunAt: at, cost: 0, runs: runNumber, pending: pendingIssues });
+        if (!dry) writeCursor(name, bank, { lastRunAt: at, cost: 0, runs: prevRuns, pending: pendingIssues });
         return { group: name, report, diff: '', cost: 0, changed: [], meProposals: [], unsure: [], issues: pendingIssues };
       }
       const report = buildReport({ name, untilMs, files, changes: [], meProposals: [], unsure, unsureBy: new Map(), issues: pendingIssues });
@@ -652,7 +653,8 @@ export async function learnGroup({ name, bank = BANK, home = HOME, dry = false, 
       for (const e of writtenFiles) writeAtomic(e.path, e.text);
       for (const spec of applied.plannedCases) recordCase(name, spec, bank);
       if (processedRaw.length) clearProcessedInbox(name, processedRaw, bank);
-      if (allInputProcessed) writeCursor(name, bank, { lastRunAt: at, cost, runs: runNumber, pending: pendingIssues });
+      const nextRuns = (flags.length || inboxItems.length) ? runNumber : prevRuns;
+      if (allInputProcessed) writeCursor(name, bank, { lastRunAt: at, cost, runs: nextRuns, pending: pendingIssues });
       return {};
     });
     if (commit.error) {

@@ -1985,6 +1985,68 @@ test('the first three learning runs propose only and the fourth writes guide and
   assert.equal(cursor4.runs, 4);
 });
 
+test('three empty runs leave runs at 0 while advancing lastRunAt and keeping pending, then an inbox run proposes only', async () => {
+  const { bank, dir, repo } = setup();
+  const guideFile = join(dir, 'guide.md');
+  const guideBefore = readFileSync(guideFile, 'utf8');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const issue = { cli: 'agy', sid: 'c_pending', cwd: repo, reason: 'transcript not found' };
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  seedCursor(bank, 'cds', { lastRunAt: new Date(nowMs).toISOString(), runs: 0, pending: [issue] });
+  const reader = ({ onIssue }) => { onIssue(issue); return []; };
+  const ask = async () => ({ text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  for (let i = 1; i <= 3; i++) {
+    const runAt = nowMs + i * 60000;
+    const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: runAt, ask, reader });
+    assert.equal(res.error, undefined);
+    const cursor = JSON.parse(readFileSync(cursorFile, 'utf8'));
+    assert.equal(cursor.lastRunAt, new Date(runAt).toISOString());
+    assert.equal(cursor.runs, 0);
+    assert.deepEqual(cursor.pending.map(p => [p.cli, p.sid]), [['agy', 'c_pending']]);
+  }
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: new Date(nowMs + 4 * 60000).toISOString(), text: 'do the smoke test first' }) + '\n');
+  const res4 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: nowMs + 4 * 60000, ask, reader: () => [] });
+  assert.equal(res4.error, undefined);
+  assert.equal(readFileSync(guideFile, 'utf8'), guideBefore);
+  assert.deepEqual(res4.changed, []);
+  assert.match(res4.report, /guide\.md \(proposed, not applied\)/);
+  assert.match(res4.report, /Do the smoke test first\./);
+  const cursor4 = JSON.parse(readFileSync(cursorFile, 'utf8'));
+  assert.equal(cursor4.runs, 1);
+});
+
+test('three runs with no flagged messages leave runs at 0 while advancing lastRunAt and keeping pending, then an inbox run proposes only', async () => {
+  const { bank, dir, repo } = setup();
+  const guideFile = join(dir, 'guide.md');
+  const guideBefore = readFileSync(guideFile, 'utf8');
+  const cursorFile = join(bank, '.cache', 'group-learn', 'cds.json');
+  const issue = { cli: 'agy', sid: 'c_pending', cwd: repo, reason: 'transcript not found' };
+  const nowMs = Date.parse('2026-12-23T20:00:00.000Z');
+  seedCursor(bank, 'cds', { lastRunAt: new Date(nowMs).toISOString(), runs: 0, pending: [issue] });
+  const reader = ({ onIssue }) => { onIssue(issue); return [msg(repo, 'just checking status')]; };
+  const ask = async req => (req.model === scanModel
+    ? { text: 'NONE', cost: 0.05 }
+    : { text: 'i1 | ADD | guide | Do the smoke test first.', cost: 0.1 });
+  for (let i = 1; i <= 3; i++) {
+    const runAt = nowMs + i * 60000;
+    const res = await learnGroup({ name: 'cds', bank, dry: false, nowMs: runAt, ask, reader });
+    assert.equal(res.error, undefined);
+    const cursor = JSON.parse(readFileSync(cursorFile, 'utf8'));
+    assert.equal(cursor.lastRunAt, new Date(runAt).toISOString());
+    assert.equal(cursor.runs, 0);
+    assert.deepEqual(cursor.pending.map(p => [p.cli, p.sid]), [['agy', 'c_pending']]);
+  }
+  writeFileSync(join(dir, 'inbox.jsonl'), JSON.stringify({ at: new Date(nowMs + 4 * 60000).toISOString(), text: 'do the smoke test first' }) + '\n');
+  const res4 = await learnGroup({ name: 'cds', bank, dry: false, nowMs: nowMs + 4 * 60000, ask, reader: () => [] });
+  assert.equal(res4.error, undefined);
+  assert.equal(readFileSync(guideFile, 'utf8'), guideBefore);
+  assert.deepEqual(res4.changed, []);
+  assert.match(res4.report, /guide\.md \(proposed, not applied\)/);
+  assert.match(res4.report, /Do the smoke test first\./);
+  const cursor4 = JSON.parse(readFileSync(cursorFile, 'utf8'));
+  assert.equal(cursor4.runs, 1);
+});
+
 test('sort step includes me.md and exact task-scope DROP/UNSURE rule', async () => {
   const { bank, dir } = setup();
   const meFile = join(bank, 'me.md');
