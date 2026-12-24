@@ -66,11 +66,18 @@ jobs:
             base="origin/${{ github.base_ref }}"
           else
             base="${{ github.event.before }}"
-            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+          fi
+          if ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
+            if git rev-parse --verify -q "HEAD~1^{commit}" >/dev/null; then
               base="HEAD~1"
+            else
+              echo "no base commit available; running eval tests"
+              find eval -name '*.test.mjs' -print0 | xargs -0 -r node --test
+              exit 0
             fi
           fi
-          if git diff --name-only "$base"...HEAD | grep -q '^eval/'; then
+          changed=$(git diff --name-only "$base"...HEAD -- eval/)
+          if [ -n "$changed" ]; then
             find eval -name '*.test.mjs' -print0 | xargs -0 -r node --test
           else
             echo "eval/ unchanged; skipping eval tests"

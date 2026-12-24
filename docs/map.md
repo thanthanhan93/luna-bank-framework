@@ -113,7 +113,7 @@ When to edit each doc kind: `prompts/skills/utility/project-standard/SKILL.md` (
 
 | Folder | Holds | Naming |
 |---|---|---|
-| `docs/spec/memory/` | the bank spec: protocol, curator, adapters, eval | `<topic>.md` |
+| `docs/spec/memory/` | the bank spec: protocol, curator, adapters | `<topic>.md` |
 | `docs/adr/` | accepted decisions | `<NNNN>-<slug>.md` |
 | `docs/proposals/` | discussion outcomes with decisions and rejected options | `<date>-<slug>.md` |
 | `docs/research/` | evidence behind a proposal or ADR | `<topic>/` folder |
