@@ -7,7 +7,7 @@ description: The user asks why one or more Claude Code sessions cost so much, or
 
 ## Run
 ```
-node "${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/tools/session-analysis/session-analysis.mjs" \
+node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/tools/session-analysis/session-analysis.mjs" \
   <session-id>... [--json]
 ```
 - Takes session ids or transcript paths; finds `subagents/` beside each transcript.
