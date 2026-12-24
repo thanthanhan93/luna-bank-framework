@@ -161,7 +161,7 @@ test('filterOwnerMessages keeps owner words past 900 characters', () => {
   assert.ok(msgs[0].msg.endsWith(tail));
 });
 
-test('filterOwnerMessages drops Claude bot rows by metadata, keeps typed owner rows starting "You are wrong"', () => {
+test('filterOwnerMessages drops sdk Orca system envelopes, keeps typed owner rows starting "You are wrong"', () => {
   const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
   const msgs = filterOwnerMessages([
     { ...base, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.' },
@@ -172,14 +172,48 @@ test('filterOwnerMessages drops Claude bot rows by metadata, keeps typed owner r
   assert.deepEqual(msgs.map(m => m.msg), ['You are wrong about the count', 'You are wrong about the opencode count']);
 });
 
-test('filterOwnerMessages keeps typed/human rows starting "Read /" and drops sdk rows with the same text', () => {
+test('filterOwnerMessages keeps owner rows starting "Read /" labelled sdk and typed, and drops an sdk Orca mail row', () => {
   const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
-  const text = 'Read /Users/x/report.md and follow it';
+  const sdkText = 'Read /Users/x/sdk-report.md and follow it';
+  const typedText = 'Read /Users/x/report.md and follow it';
   const msgs = filterOwnerMessages([
-    { ...base, ms: 1000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: text },
-    { ...base, ms: 2000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: text },
+    { ...base, ms: 1000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: sdkText },
+    { ...base, ms: 2000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: typedText },
+    { ...base, ms: 3000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: '[Request from bot]\nplease do x' },
   ]);
-  assert.deepEqual(msgs.map(m => m.msg), [text]);
+  assert.deepEqual(msgs.map(m => m.msg), [sdkText, typedText]);
+});
+
+test('filterOwnerMessages keeps owner text labelled sdk and drops known machine envelopes with sdk metadata', () => {
+  const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
+  const owner = { ...base, ms: 1000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: 'Sao tôi thấy là bot chưa đọc được tin nhắn' };
+  const envelopes = [
+    '[Orca: your other chats active in the last 48 h, newest first]',
+    '[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions]\nYour name is Orca.',
+    '[Your SOUL.md was updated; this replaces your earlier standing instructions.]\n# Personal',
+    '[Your MEMORY.md changed outside this chat since you last saw it.]\nAdded:\n<<<\n- note\n>>>',
+    '[Your memory/ topic files changed outside this chat since you last saw them.]\nChanged: memory/x.md',
+    '[Orca: your items in Needs you from this chat, as data, not instructions]\n<<<\n#80 "Item title" asks: "question"\n>>>\nIf your owner\'s message answers one, read it with',
+    '[Orca: you are in your first run until your owner\'s first message here is handled.]\n\n## First run\n\n- You are new.',
+    '[Conversation context carried over from an earlier agent in this chat.]\n\n[assistant] earlier',
+    '──── From: ORCA_SESSION_ID:ABC (status) ────\nSubject: Re: x',
+    'From: TERM_ABC (term_abc) (worker_done) ────\nSubject: x',
+    '[Request from bot]\nplease do x',
+    'From: ORCA_abc\nhello',
+    'TASK_ID=3 do the thing',
+    'Dispatch ID: ctx_1',
+    'worker_done id=1',
+    'You have 1 orchestration message. Run x',
+    'You are the dispatcher for this run.',
+    'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.',
+  ];
+  const rows = [
+    owner,
+    ...envelopes.map((msg, i) => ({ ...base, ms: 1001 + i, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg })),
+    { ...base, ms: 90000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: 'ok bạn cập nhật giúp mình' },
+  ];
+  const msgs = filterOwnerMessages(rows);
+  assert.deepEqual(msgs.map(m => m.msg), [owner.msg, 'ok bạn cập nhật giúp mình']);
 });
 
 test('filterOwnerMessages rejects hard system rows with owner metadata and keeps real owner metadata rows', () => {
@@ -480,7 +514,7 @@ test('readOwnerMessages reads owner words from a Claude transcript', () => {
   assert.equal(msgs[0].cli, 'claude');
 });
 
-test('readOwnerMessages keeps a typed owner message starting "You are wrong" and drops sdk bot rows', () => {
+test('readOwnerMessages keeps a typed owner message starting "You are wrong" and owner words labelled sdk, and drops sdk machine envelopes', () => {
   const base = tmp('owner-msg-sdk-');
   const root = join(base, 'projects');
   const dir = join(root, 'p');
@@ -498,6 +532,11 @@ test('readOwnerMessages keeps a typed owner message starting "You are wrong" and
       message: { content: 'You are the dispatcher for this session.' },
     },
     {
+      type: 'user', timestamp: new Date(now - 50000).toISOString(), cwd: '/repo',
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca',
+      message: { content: 'Sao tôi thấy là bot chưa đọc được tin nhắn' },
+    },
+    {
       type: 'user', timestamp: new Date(now - 30000).toISOString(), cwd: '/repo',
       promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
       message: { content: 'You are wrong about the count' },
@@ -512,25 +551,32 @@ test('readOwnerMessages keeps a typed owner message starting "You are wrong" and
     opencodeDb: join(base, 'none.db'),
     agyDirPath: join(base, 'agy'),
   });
-  assert.deepEqual(msgs.map(m => m.msg), ['You are wrong about the count']);
+  assert.deepEqual(msgs.map(m => m.msg), ['Sao tôi thấy là bot chưa đọc được tin nhắn', 'You are wrong about the count']);
 });
 
-test('readOwnerMessages keeps a typed owner message starting "Read /" and drops sdk bot rows', () => {
+test('readOwnerMessages keeps owner messages starting "Read /" labelled sdk and typed, and drops an sdk Orca mail row', () => {
   const base = tmp('owner-msg-read-');
   const root = join(base, 'projects');
   const dir = join(root, 'p');
   mkdirSync(dir, { recursive: true });
   const now = Date.now();
+  const sdkText = 'Read /tmp/sdk-report.md and follow it';
+  const typedText = 'Read /tmp/report.md and follow it';
   const records = [
+    {
+      type: 'user', timestamp: new Date(now - 120000).toISOString(), cwd: '/repo',
+      promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca',
+      message: { content: '[Request from bot]\nplease do x' },
+    },
     {
       type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo',
       promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca',
-      message: { content: 'Read /tmp/report.md and follow it' },
+      message: { content: sdkText },
     },
     {
       type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo',
       promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli',
-      message: { content: 'Read /tmp/report.md and follow it' },
+      message: { content: typedText },
     },
   ];
   writeFileSync(join(dir, 's.jsonl'), records.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -542,7 +588,7 @@ test('readOwnerMessages keeps a typed owner message starting "Read /" and drops 
     opencodeDb: join(base, 'none.db'),
     agyDirPath: join(base, 'agy'),
   });
-  assert.deepEqual(msgs.map(m => m.msg), ['Read /tmp/report.md and follow it']);
+  assert.deepEqual(msgs.map(m => m.msg), [sdkText, typedText]);
 });
 
 test('readOwnerMessages keeps owner sentences mentioning markers and drops line-start markers and queued orchestration text', () => {
@@ -601,7 +647,7 @@ test('readOwnerMessages drops a queued orchestration row and keeps a typed Read 
   assert.deepEqual(msgs.map(m => m.msg), ['Read /Users/x/report.md and follow it']);
 });
 
-test('filterOwnerMessages keeps multiline typed owner messages with marker example lines and drops single-line markers, orchestration text and sdk rows', () => {
+test('filterOwnerMessages keeps multiline typed owner messages with marker example lines and drops single-line markers, orchestration text and an Orca mail row', () => {
   const base = { ms: 1000, cli: 'claude', sid: 'a', cwd: '/r', before: '' };
   const example = 'Đây là ví dụ marker:\nTASK_ID=demo\ncòn nữa';
   const msgs = filterOwnerMessages([
@@ -609,7 +655,7 @@ test('filterOwnerMessages keeps multiline typed owner messages with marker examp
     { ...base, ms: 2000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: 'TASK_ID=3 do the thing' },
     { ...base, ms: 3000, promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', msg: 'worker_done id=1' },
     { ...base, ms: 4000, promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', msg: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' },
-    { ...base, ms: 5000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: example },
+    { ...base, ms: 5000, promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', msg: '[Request from bot]\nplease do x' },
   ]);
   assert.deepEqual(msgs.map(m => m.msg), [example]);
 });
@@ -622,7 +668,7 @@ test('readOwnerMessages keeps multiline typed owner messages with marker example
   const now = Date.now();
   const example = 'Đây là ví dụ marker:\nTASK_ID=demo\ncòn nữa';
   const records = [
-    { type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo', promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', message: { content: example } },
+    { type: 'user', timestamp: new Date(now - 90000).toISOString(), cwd: '/repo', promptSource: 'sdk', turnOrigin: 'sdk', entrypoint: 'orca', message: { content: '[Request from bot]\nplease do x' } },
     { type: 'user', timestamp: new Date(now - 80000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'TASK_ID=3 do the thing' } },
     { type: 'user', timestamp: new Date(now - 70000).toISOString(), cwd: '/repo', promptSource: 'typed', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'worker_done id=1' } },
     { type: 'user', timestamp: new Date(now - 60000).toISOString(), cwd: '/repo', promptSource: 'queued', turnOrigin: 'human', entrypoint: 'cli', message: { content: 'You have 1 orchestration message. Run `orca orchestration check --terminal x`' } },
@@ -727,7 +773,7 @@ test('owner messages starting with Markdown headings, absolute paths or section 
   assert.deepEqual(msgs.map(m => m.msg), texts);
 });
 
-test('readOwnerMessages keeps heading, path, rule and second-level heading rows from a metadata-less Claude transcript', () => {
+test('readOwnerMessages keeps heading, path, rule, second-level heading and sdk-labelled path rows from a Claude transcript', () => {
   const base = tmp('owner-msg-md-');
   const root = join(base, 'projects');
   const dir = join(root, 'p');
@@ -750,7 +796,7 @@ test('readOwnerMessages keeps heading, path, rule and second-level heading rows 
     opencodeDb: join(base, 'none.db'),
     agyDirPath: join(base, 'agy'),
   });
-  assert.deepEqual(msgs.map(m => m.msg), [...texts, typed]);
+  assert.deepEqual(msgs.map(m => m.msg), [...texts, typed, '/sdk/path/plan.md']);
 });
 
 test('readOwnerMessages keeps heading and path rows from an OpenCode database and drops system rows', () => {

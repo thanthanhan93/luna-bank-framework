@@ -74,9 +74,22 @@ export function resolveGroup(cwd, bank = BANK) {
   return { kind: 'none' };
 }
 
+const SECRET_WORD_RE = new RegExp(
+  '(?<![\\p{L}\\p{N}_])(?:api[_-]?key|secret|password|passwd|passcode|token|mật khẩu|mat khau|mật mã|mã khoá|mã khóa)(?![\\p{L}\\p{N}_])'
+  + '(?:\\s*[:=]\\s*|\\s+(?:là|is)\\s*[:=]?\\s+)'
+  + '["\']?(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])[^\\s"\'<>]{4,}',
+  'giu',
+);
+const BARE_PASS_RE = new RegExp(
+  '(?<![\\p{L}\\p{N}_])pass(?![\\p{L}\\p{N}_])(?:\\s*[:=]\\s*|\\s+(?:là|is)\\s*[:=]?\\s+|\\s+)'
+  + '["\']?(?=[^\\s"\'<>]*[0-9.])(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])[^\\s"\'<>]{4,}',
+  'giu',
+);
+
 export function redactText(t) {
   return redact(String(t))
-    .replace(/\b(?:api[_-]?key|secret|password|passwd|token)\b["']?\s*[:=]\s*["']?(?![$<{]|process\.env)(?![^\s"'<>]*[()])(?![A-Za-z_$]+\??(?:\.[A-Za-z_$]+)+(?![\w$]))[^\s"'<>]{4,}/gi, '[redacted]')
+    .replace(SECRET_WORD_RE, '[redacted]')
+    .replace(BARE_PASS_RE, '[redacted]')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted]')
     .replace(/(?:\+84|0)(?:[\s.-]?\d){9}\b/g, '[redacted]')
     .replace(/\+\d{1,3}(?:[\s.-]?\d){7,12}\b/g, '[redacted]')

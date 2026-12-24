@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { claudeProjectsDir, agyDir, HOME } from '../infra/roots.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const HARD_SYSTEM = /^\s*(?:<(?:task-notification|command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)(?:\s|>|\/)|This session is being continued from a previous conversation|Base directory for this skill:|\[(?:Request from bot|Orca:|Your SOUL\.md)|You have \d+ orchestration|Generate a short git branch name|─+ ?From:|From: ORCA_|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
+const HARD_SYSTEM = /^\s*(?:<(?:task-notification|command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|bash-stderr)(?:\s|>|\/)|This session is being continued from a previous conversation|Base directory for this skill:|<<<|## First run\b|\[(?:Request from bot|Orca:|Orca rules update:|Orca sent this automation run|Your SOUL\.md|Your MEMORY\.md|Your memory\/|Conversation context carried over)|You have \d+ orchestration|You are working inside Orca, a multi-agent IDE|You are the dispatcher\b|You are responding in the shared group\b|Generate a short git branch name|─+ ?From:|From: (?:ORCA_|TERM_)|TASK_ID(?:\s*[:=]|\s*$)|Dispatch ID(?:\s*[:=]|\s*$)|worker_done(?:\s+id\s*=|\s*[:=]|\s*$)|spawned by another session)/;
 
 /** @param {unknown} text */
 export function ownWords(text) {
@@ -28,7 +28,6 @@ export function filterOwnerMessages(rows) {
   const list = [];
   for (const r of Array.isArray(rows) ? rows : []) {
     if (!r || typeof r.msg !== 'string') continue;
-    if (r.promptSource === 'sdk' || r.turnOrigin === 'sdk') continue;
     const msg = ownWords(r.msg);
     if (!msg) continue;
     if (HARD_SYSTEM.test(msg)) continue;

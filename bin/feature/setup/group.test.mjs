@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnProc } from '../../testkit/proc.mjs';
 import { tmp, BASE, SCRIPT } from '../../testkit.mjs';
-import { clearProcessedInbox, recordCase } from '../../entity/group-memory.mjs';
+import { clearProcessedInbox, recordCase, redactText } from '../../entity/group-memory.mjs';
 
 const WORKTREE = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../..'));
 
@@ -428,6 +428,77 @@ test('short secrets and 12-digit ids are redacted while dates and ordinary numbe
   const text = JSON.parse(inboxRaw.trim().split('\n').pop()).text;
   assert.match(text, /2026-12-23 2026-12-24/);
   assert.match(text, /\b42\b/);
+});
+
+test('redacts secrets written in a sentence, including Vietnamese, and keeps ordinary sentences readable', () => {
+  const planted = [
+    ['mật khẩu là hunter2', 'hunter2'],
+    ['pass abc.def.1', 'abc.def.1'],
+    ['PASSWORD=a.b.c', 'a.b.c'],
+    ['password=short123', 'short123'],
+  ];
+  for (const [line, value] of planted) {
+    const out = redactText(line);
+    assert.ok(!out.includes(value), `${line} leaks ${value}`);
+    assert.ok(out.includes('[redacted]'), `${line} lacks redaction marker`);
+  }
+  const ordinary = [
+    'tests pass today',
+    'please pass the salt',
+    'the tests pass on CI',
+    'mật khẩu của tôi rất dài',
+    'mật khẩu là gì',
+    'nhớ đổi mật khẩu khi xong',
+  ];
+  for (const line of ordinary) assert.equal(redactText(line), line);
+  const kept = [
+    'api_key = process.env.FAKE_KEY',
+    'token = $VAR',
+    'secret = ${SECRET}',
+    'password: <your-password>',
+    'getPasswordFromVault(arg)',
+  ];
+  for (const line of kept) assert.equal(redactText(line), line);
+  const out = redactText('on 2026-12-23 there were 42 items, id 123456789012, mail a@b.co, phone +84 912 345 678');
+  assert.match(out, /2026-12-23/);
+  assert.match(out, /\b42\b/);
+  assert.ok(!out.includes('123456789012'));
+  assert.ok(!out.includes('a@b.co'));
+  assert.ok(!out.includes('912 345 678'));
+});
+
+test('planted sentence secrets reach no group file', async t => {
+  const base = tmp('group-red-sentence-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  const groupDir = join(bank, 'groups', 'cds');
+  mkdirSync(join(groupDir, 'howto'), { recursive: true });
+  writeFileSync(join(groupDir, 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(groupDir, 'guide.md'), '# Guide\n\n- existing lesson\n');
+  writeFileSync(join(groupDir, 'howto', 'ops.md'), '# Ops\n');
+  const planted = [
+    ['mật khẩu là hunter2', 'hunter2'],
+    ['pass abc.def.1', 'abc.def.1'],
+    ['PASSWORD=a.b.c', 'a.b.c'],
+  ];
+  const env = childEnv(home, bank);
+  for (const [line] of planted) {
+    const inboxRes = await spawnProc('node', [SCRIPT, 'group', 'inbox', line], { env, cwd: repo, t }).done;
+    assert.equal(inboxRes.code, 0, inboxRes.err);
+    const dropRes = await spawnProc('node', [SCRIPT, 'group', 'drop', `Keep ${line} out of output`], { env, cwd: repo, t }).done;
+    assert.equal(dropRes.code, 0, dropRes.err);
+  }
+  const files = [
+    join(groupDir, 'inbox.jsonl'),
+    join(groupDir, 'cases.jsonl'),
+    join(groupDir, 'guide.md'),
+    join(groupDir, 'howto', 'ops.md'),
+  ];
+  for (const f of files) {
+    const raw = readFileSync(f, 'utf8');
+    for (const [, value] of planted) assert.ok(!raw.includes(value), `${f} leaks ${value}`);
+  }
 });
 
 test('on removes bank skill links in group repo worktrees and off restores them', async t => {
