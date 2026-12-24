@@ -243,7 +243,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 
 ## Reference
 
-- `docs/map.md`; `docs/overview/04-adapter-parity.html`; `docs/policies/hook-standards.md`.
+- `docs/map.md`; `docs/policies/hook-standards.md`.
 - `docs/proposals/2026-11-11-hook-standards.md`; `docs/proposals/2026-11-10-agent-isolation-hook.md`.
 - `docs/research/cli-effect-parity/matrix.md` records host observations and limits.
 

@@ -174,5 +174,5 @@ The cells above are the 2026-11-25 observations (P12, P13); the adapter has sinc
 
 - Decision: `bank:work/luna-bank-framework/backlog/role-session-context-spec.md` ## Notes (owner decisions 2026-11-24); `worker-sessions-get-subagent-context.md` ## Notes.
 - Delivery channels: [adapters](adapters.md) steps 2 and 4; `hooks/hooks.json`; `adapters/opencode/bank.js` (`adapterCfg`, `bankEnv`, `newWorld`, `subagentStart`).
-- Context load paths (Claude Code, opencode, agy): `docs/overview/12-retrieval-context.html`; `bank:knowledge/luna-bank-framework/sessionstart-context-not-in-subagents.md`.
+- Context load note: `bank:knowledge/luna-bank-framework/sessionstart-context-not-in-subagents.md`.
 - Prior research: `~/bank/docs/luna-bank-framework/reports/2026-11-08-subagent-bank-context-policy-report.md`; `~/bank/docs/luna-bank-framework/reports/2026-11-22-pstack-opencode-agy-sheets-roles` probe in `~/bank/docs/luna-bank-framework/reports/2026-11-22-pstack-opencode-agy-probe-report.md`.

@@ -157,7 +157,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 ## Reference
 
 - `docs/adr/0041-guards-definition-and-engine.md`; `docs/adr/0032-memory-bank.md`.
-- `docs/proposals/2026-11-06-guard-engine-v2.md`; `docs/map.md`; `docs/overview/10-guard-engine.html`.
+- `docs/proposals/2026-11-06-guard-engine-v2.md`; `docs/map.md`.
 - `docs/research/cli-effect-parity/matrix.md` records CLI observations.
 
 ## Open

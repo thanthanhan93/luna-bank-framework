@@ -179,7 +179,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 - Goal: `docs/goals.md` "orchestrate".
 - ADRs: `docs/adr/0042-orchestrate-one-item-loop.md` (superseded skill loop), `docs/adr/0045-orchestrator-picks-per-unit-effort.md`.
 - Proposals: `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md`, `docs/proposals/2026-11-23-orchestrator-picks-model-tier.md`, `docs/proposals/2026-11-23-specs-as-behaviour-contracts.md`.
-- Map: `docs/map.md` "Annotated directory tree" (`prompts/pstack/`, `prompts/agents/`), `docs/overview/11-backlog-orchestrate.html`.
+- Map: `docs/map.md` "Annotated directory tree" (`prompts/pstack/`, `prompts/agents/`).
 
 ## Open
 
