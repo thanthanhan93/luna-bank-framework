@@ -76,7 +76,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 - `tools/`: dev, CI, and skill scripts outside the bank loop (layout, headers, and list: `docs/policies/coding-standards.md` "### Tools" and `docs/overview/specs/09-module-catalog.json`); not loaded by hooks; `structure[tools]` restricts imports to `bin/infra/`, `bin/source/`, and `guards/*/check.mjs`. `tools/check-prompts` reads `bin/registry.mjs` and `bin/entity/role-prompt.mjs` through a child `node --input-type=module` process, not an import: `structure[tools]` forbids those imports and the child keeps the edge out of the tools-to-bin graph.
 - `bin/`: CLI dispatch `bin/bank.mjs`, registry `bin/registry.mjs`, `bin/cmd/`, layer folders (`bin/feature/`, `bin/entity/`, `bin/infra/`, `bin/source/`), tests, `bin/testkit.mjs`; per-module detail → [Code Architecture](map/code-architecture.md).
 - `config/`: `defaults.json`, the tunable defaults (audit, knowledge, context thresholds, budgets, timeouts, time windows, paths, external services/models, and per-command sections) with one env name each (`BANK_*`, except foreign-tool envs `OLLAMA_HOST`, `ANTHROPIC_DEFAULT_*`, `CLAUDE_CONFIG_DIR`, and `MEMORY_BANK`); `bin/` reads it only through `cfg` (leaf `config.mjs` in `bin/infra/`); touch to change a default or add a key.
-- `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
+- `docs/`: specs, ADRs, proposals, reports, guide, overview; edit per the doc-edit rules in `prompts/skills/utility/project-standard/SKILL.md` (specs only when promised behaviour changes, ADRs only on large multi-option decisions, map only when it misleads an agent, guide/overview/audit only on owner order).
 - `eval/`: unified runner `eval/run.mjs`, `eval/methods/` (`probe/`, `scenario/`, `trigger/`), `eval/suites/` (`agents/`, `curate/`, `memory-protocol/`, `roles/`, `search/`, `skills/`), `eval/kit/`; detail → [Code Architecture](map/code-architecture.md).
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
 - `guards/`: repo-owned guards (`guards/<scope>/<id>/`, scope `global` or this project's folder name; each with `GUARD.md`, optional `check.mjs`, tests, `fixtures/`); `bank setup` deploys each folder file for file to `<bank>/guards/<scope>/<id>/` (through a symlinked guards root, scope or folder it copies over without deleting) and removes every real bank guard folder the repo lacks, skipping hidden names and a symlinked guards root, scope or folder; `bank check`, run from the checkout `~/.config/luna-bank/framework` links to, fails a guard whose bank copy is missing or differs (`bin/entity/guard.mjs` `guardDeployState`, `deployGuardFolder`, `staleGuardFolders`).
@@ -110,6 +110,7 @@ A running `bank ui` Node ESM server keeps the modules it imported at start; merg
 ## Docs map
 
 Per component, where its goal, spec, ADRs, map and measures live: `docs/project-index.md`.
+When to edit each doc kind: `prompts/skills/utility/project-standard/SKILL.md` ("When to edit").
 
 | Folder | Holds | Naming |
 |---|---|---|
