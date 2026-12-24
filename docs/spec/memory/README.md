@@ -247,6 +247,8 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 | bank | not a repo, or detached HEAD | stderr, exit 1 | none |
 | bank | merge in progress or unmerged paths | stderr, exit 0, nothing staged | resolved by hand |
 | commit | fails (e.g. index lock) | stderr, exit 0 | changes stay; next sync retries |
+| stale `.git/index.lock` | older than the configured stale window and no git process is working in the bank | removed with a stderr notice and sync proceeds | kept when a git process is active or when the probe fails, is denied, or times out; sync still exits 0 |
+| concurrent `bank sync` | another sync holds the lock | waits up to the configured wait; if still held, prints `bank sync: another sync is running, skipped` on stderr, exits 0, and reports unpushed | changes stay for the next sync |
 | remote | none | `no remote, push skipped`, exit 0 | local commit only |
 | fetch | empty remote | first push of the branch | - |
 | fetch, push | fails | stderr, exit 0 | commit local; the stderr line names the reason; next sync retries |

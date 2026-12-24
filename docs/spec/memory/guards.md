@@ -86,7 +86,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | check | exits without a valid result | records an error and skips that guard | other guards can still decide |
 | check | exceeds its deadline | records an error and skips that guard | other guards can still decide; timed-out check is killed and its state may be partial |
 | dispatch | deadline passes | records timeout and replies with fires decided so far | undecided guards fail open; later signals are dropped |
-| dispatch | host kills the hook (SIGTERM) | records host-killed and exits 143 | the host already treats the hook as failed open; the record keeps the kill visible |
+| dispatch | host kills the hook | records host-killed and exits 143 | the host already treats the hook as failed open; the record keeps the kill visible |
 | state directory | cannot be created | logs a diagnostic and runs the check without a state directory | check decides with empty state path |
 
 ### 4. Reply

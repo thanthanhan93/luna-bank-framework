@@ -6,7 +6,7 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 ## Terms
 
-- **Fresh graph**: a graph whose successful freshness stamp matches the current Git HEAD, or whose diff from the stamped commit to HEAD touches no source code directory; this check does not detect uncommitted changes.
+- **Fresh graph**: a graph whose successful freshness stamp matches the current Git HEAD, or whose diff from the stamped commit to HEAD touches none of the source code directories (`bin/`, `adapters/`, `hooks/`, `tools/`); this check does not detect uncommitted changes.
 - **Semantic pass**: model-based extraction of the whitelisted documentation.
 
 ## Owners
@@ -38,8 +38,8 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 | Input | Condition | Observable result | On failure |
 |---|---|---|---|
-| freshness stamp | normal: successful stamp matches HEAD, or diff to HEAD touches no source code directory | `OK`, exit 0 | - |
-| freshness stamp | missing, invalid, unsuccessful, unknown/invalid SHA (fail closed), or diff to HEAD touches a source code directory | `STALE`, exit 1 | rebuild before relying on the graph |
+| freshness stamp | normal: successful stamp matches HEAD, or diff to HEAD touches none of `bin/`, `adapters/`, `hooks/`, or `tools/` | `OK`, exit 0 | - |
+| freshness stamp | missing, invalid, unsuccessful, unknown/invalid SHA (fail closed), or diff to HEAD touches `bin/`, `adapters/`, `hooks/`, or `tools/` | `STALE`, exit 1 | rebuild before relying on the graph |
 
 ### 3. Maintenance
 
