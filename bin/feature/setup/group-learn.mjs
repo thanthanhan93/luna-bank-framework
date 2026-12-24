@@ -209,12 +209,13 @@ const SCAN_SYS = [
   'You read lines a coding agent overheard from the owner of a repo, each with the assistant reply just before it.',
   'Judge every line on its own.',
   'Flag a line only when the owner corrects the agent, states a constraint, gives a recommendation, or repeats a point.',
-  'For each flagged line output exactly: <n> | <owner words> | <narrowest lesson>',
+  'For each flagged line output exactly one line: <n> | <owner words> | <narrowest lesson>',
+  'Never output the same n more than once; if a message has several points, put them on that one line.',
   'Output only those lines, or NONE.',
 ].join('\n');
 
 const SCAN_ATTEMPTS = 3;
-const SCAN_RETRY_REMINDER = 'Your previous output for this batch was malformed. Each flagged line must be exactly `<n> | <owner words> | <narrowest lesson>` on one line, or output `NONE` when nothing is flagged.';
+const SCAN_RETRY_REMINDER = 'Your previous output for this batch was malformed. Output exactly one line per flagged n, never repeating an n; if a message has several points, put them on that one line. Each flagged line must be exactly `<n> | <owner words> | <narrowest lesson>` on one line, or output `NONE` when nothing is flagged.';
 
 function parseScanOutput(text, known, seen, batchNo) {
   const lines = String(text ?? '').split('\n').map(l => l.trim()).filter(Boolean);
@@ -243,7 +244,7 @@ async function scanMessages({ messages, group, ask }) {
   let cost = 0;
   for (let i = 0; i < messages.length; i += 40) {
     const batch = messages.slice(i, i + 40);
-    const input = batch.map(m => JSON.stringify({ n: m.n, repo: repoLabel(m.cwd), before: m.before, msg: m.msg })).join('\n');
+    const input = batch.map(m => JSON.stringify({ n: m.n, repo: repoLabel(m.cwd), before: oneLine(m.before), msg: oneLine(m.msg) })).join('\n');
     const known = new Set(batch.map(m => m.n));
     let batchFlags;
     let lastError;
@@ -367,9 +368,9 @@ async function sortDirectives({ name, bank, group, messages, flags, inboxItems, 
   }
   const flaggedBlocks = flags.map(f => {
     const msg = byN.get(f.n) || {};
-    return `${f.n} | ${f.words} | ${f.lesson} | ${repoLabel(msg.cwd)} | ${msg.d || ''}`;
+    return `${f.n} | ${oneLine(f.words)} | ${oneLine(f.lesson)} | ${repoLabel(msg.cwd)} | ${msg.d || ''}`;
   });
-  const inboxBlocks = inboxItems.map(it => `${it.id} | ${it.text} | ${it.text} | ${name} | ${it.at}`);
+  const inboxBlocks = inboxItems.map(it => `${it.id} | ${oneLine(it.text)} | ${oneLine(it.text)} | ${name} | ${it.at}`);
   const sections = [`# guide.md\n${files.get('guide').text.trim() || '(empty)'}`];
   if (howtoBlocks.length) sections.push(`# howto files\n${howtoBlocks.join('\n\n')}`);
   sections.push(`# dropped lines (never propose again)\n${droppedLines.length ? droppedLines.map(l => `- ${l}`).join('\n') : '(none)'}`);
