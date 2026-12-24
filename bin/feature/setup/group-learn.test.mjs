@@ -196,11 +196,14 @@ test('sentence secrets are redacted while ordinary words after là/is stay uncha
   const planted = [
     'mật khẩu là hunter2',
     'mật khẩu của tôi là hunter2',
+    'mật khẩu của tôi là hunter2.',
     'pass abc.def.1',
     'PASSWORD=a.b.c',
   ];
   const ordinary = [
     'mật khẩu của tôi là mạnh nhất',
+    'mật khẩu là đúng,',
+    'password is required.',
     'password is required for login',
     'secret is stored in vault',
   ];

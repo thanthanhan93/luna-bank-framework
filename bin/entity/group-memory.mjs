@@ -89,10 +89,15 @@ const BARE_PASS_RE = new RegExp(
   + '["\']?(?=[^\\s"\'<>]*[0-9.])(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])[^\\s"\'<>]{4,}',
   'giu',
 );
+const TRAILING_PUNCT_RE = /[.,;:!?…)\]}>"']+$/u;
 const SECRET_CHAR_RE = /[\d]|[^\p{L}\p{N}\s"'<>]/u;
 const LOWER_RE = /\p{Ll}/u;
 const UPPER_RE = /\p{Lu}/u;
-const looksLikeSecretValue = v => SECRET_CHAR_RE.test(v) || (LOWER_RE.test(v) && UPPER_RE.test(v));
+const looksLikeSecretValue = v => {
+  const core = String(v).replace(TRAILING_PUNCT_RE, '');
+  if (!core) return false;
+  return SECRET_CHAR_RE.test(core) || (LOWER_RE.test(core) && UPPER_RE.test(core));
+};
 
 export function redactText(t) {
   return redact(String(t))
