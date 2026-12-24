@@ -56,7 +56,12 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 
 - `.agents/`: agy mirror of the repo-local skills (`.agents/skills/curate-run-model -> ../../.claude/skills/curate-run-model`, `.agents/skills/playwright-cli -> ../../.claude/skills/playwright-cli`, `.agents/skills/verify -> ../../.claude/skills/verify`, relative symlinks, no copies) because agy loads repo-local skills only from `.agents/skills/`/`.agent/skills/`; add a link here when adding a repo-local skill agy must see.
 - `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/session/context-check.mjs`).
-- `prompts/`: all prompt surfaces the plugin ships; edit a product prompt under `docs/policies/prompt-standards.md`.
+- `prompts/`: all prompt surfaces the plugin ships; edit a product prompt under `docs/policies/prompt-standards.md`. Where a prompt line goes:
+  - true whoever does it: `prompts/protocol/` (`protocol.md` holds when to act, `glossary.md` what a term is, the other files the format of one bank file type).
+  - "a bot does X", "a lead does X", how one role judges: that role's file (`prompts/bots/`, `prompts/commands/lead/`, `prompts/agents/`).
+  - how engineering work runs, and the bank's changes to it: `prompts/pstack/`; model names only in `prompts/pstack/models.md`.
+  - the steps of one rare, recognisable situation, several steps long: `prompts/skills/`; shorter role behaviour stays in the role file.
+  - a prompt cites system and framework skills, never a bank skill (`$MEMORY_BANK/skills/`), which changes per user: move the steps it needs into the prompt.
 - `prompts/skills/`: live skills in group folders (`audit/`, `evaluation/`, `utility/`), one leaf skill dir each (list: `ls prompts/skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `evaluation/evaluate-prompt-change` holds prompt-change eval checks; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
 - `prompts/commands/`: user-invoked commands (`curate`, `handoff`, `lead`, `log`, `map`, `overview`, `shot`), linked by `bank setup` into Claude skills and `~/.config/opencode/commands/<name>.md`; touch to change a user-invoked command.
 - `prompts/pstack/`: `prompts/pstack/bank.md` bridge playbook and `prompts/pstack/version` pinned version (`bank setup` links `~/.agents/playbooks/bank.md`).

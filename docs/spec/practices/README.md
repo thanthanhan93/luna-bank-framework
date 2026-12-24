@@ -12,7 +12,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 ## Owners
 
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
-- `docs/policies/prompt-standards.md` § Testing prompt changes: suggested eval per change and comparison rules.
+- `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`: suggested eval per change and comparison rules.
 - `prompts/protocol/backlog.md` § Backlog item format: item Notes `Settled:` and `Rejected:`.
 - `prompts/bots/bot.md` § How I work and `prompts/commands/lead/SKILL.md` step 2: a settled design choice whose wording later work must keep is written to its repo `docs/` owner, by the bot in its own PR or by the lead in the item's PR.
 
@@ -31,8 +31,8 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| affected cases | normal | compare old and new under the same run conditions and classify failures | - | prompt: docs/policies/prompt-standards.md § Testing prompt changes |
-| failed case | a failure occurs | classify it as definition, check, infrastructure or flaky | infrastructure failures are rerun | prompt: docs/policies/prompt-standards.md § Testing prompt changes |
+| affected cases | normal | compare old and new under the same run conditions and classify failures | - | prompt: prompts/skills/evaluation/evaluate-prompt-change/SKILL.md § Run rules |
+| failed case | a failure occurs | classify it as definition, check, infrastructure or flaky | infrastructure failures are rerun | prompt: prompts/skills/evaluation/evaluate-prompt-change/SKILL.md § After |
 
 ### Diagnosis
 

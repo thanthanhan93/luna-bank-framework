@@ -22,10 +22,10 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 - Tag with `file:line` on both sides:
   - duplicate: the same trigger and outcome already in a prompt surface; recommend deleting the bank copy.
   - conflict: the global item and a prompt surface order opposite things; name the owner and fix the other side.
-  - promote: the item holds no project-specific data and every project using the framework needs it; recommend a PR that extends the prompt file owning that topic (File roles row), then removes the bank copy.
+  - promote: the item holds no project-specific data and every project using the framework needs it; recommend a PR that extends the prompt file owning that topic (`docs/map.md`, where a prompt line goes), then removes the bank copy.
   - keep-global: personal preference or machine-specific; no change.
 - Promote test: without this item, a project that only has the framework repeats the miss.
-- Edits to prompt files land in an item worktree through a PR; run the minimum methods prompt-standards "Testing prompt changes" sets for the change.
+- Edits to prompt files land in an item worktree through a PR; check them per `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md`.
 
 ## Report
 

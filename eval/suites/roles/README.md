@@ -1,7 +1,7 @@
 # roles eval
 
 Role scenarios for the `lead` role, graded by predicate checks (tool calls, edits, reply); no grading by invariant id.
-The suite is the prompt-edit floor for role prompts: `docs/policies/prompt-standards.md` names `eval/suites/roles` as the minimum check for edits to `prompts/commands/lead/`, `prompts/pstack/{bank,models}.md`, `prompts/protocol/dispatch.md` and the bot files (see `owns` in `suite.mjs`).
+The suite is the prompt-edit floor for role prompts: `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md` `Pick the method` suggests `eval/suites/roles` for edits to `prompts/commands/lead/`, `prompts/pstack/{bank,models}.md`, `prompts/protocol/dispatch.md` and the bot files (see `owns` in `suite.mjs`).
 
 ## Usage
 
