@@ -32,7 +32,7 @@ Native browser ES modules and plain CSS under `bin/feature/ui/`, served directly
 - **`bin/feature/ui/views/kanban/`:** Kanban board and drawer modules:
   - `board.mjs` (`kanbanView`, state persistence, responsive rail layout), `card.mjs` (`kanbanCard`), `worker-box.mjs` (`workerBoxEl`, `popEl`), `drawer.mjs` (`openDrawer`, `renderDrawer`, `moveCard`, `blockedPromptEl`), `sidebar.mjs` (`kanbanSidebarEls`, `renderQuota`).
 - **`bin/feature/ui/styles/`:** `themes.css`, `base.css`, `controls.css`, `files.css`, `doc.css`, `dashboard.css`, `guards.css`, `kanban.css`, `responsive.css` (linked by `ui/index.html` in order).
-- **Serving path:** `bin/feature/live/serve.mjs` maps `GET /` to `ui/index.html`, `GET /ui/*` to `serveStatic(..., 'ui')` (`GUIDE_TYPES` serves `.mjs` as `text/javascript; charset=utf-8` and `.css` as `text/css; charset=utf-8`), `GET /guide/*` to `site/`, and `GET /overview/*` to `docs/overview/`.
+- **Serving path:** `bin/feature/live/serve.mjs` maps `GET /` to `ui/index.html`, `GET /ui/*` to `serveStatic(..., 'ui')` (`GUIDE_TYPES` serves `.mjs` as `text/javascript; charset=utf-8` and `.css` as `text/css; charset=utf-8`), `GET /guide/*` to `site/`, and `GET /overview/*` to the overview HTML folder.
 - **Tests:**
   - Colocated unit tests cover `bin/feature/ui/core/*.test.mjs` and view modules (`bin/feature/ui/views/*.test.mjs`, `bin/feature/ui/views/kanban/*.test.mjs`) with fake DOM globals where needed.
   - `bin/feature/live/serve.test.mjs` tests HTTP routes, security gates, `/ui/*` MIME and import resolution, absence of inline `on<event>=` handlers, and end-to-end UI behavior via `createDom(INDEX_HTML, base)` importing `ui/main.mjs` and view modules directly.

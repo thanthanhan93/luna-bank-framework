@@ -75,7 +75,7 @@ Guide pages are Markdown; use these Material blocks so a reader scans before rea
 
 ### Guide pages (`docs/guide/`)
 
-- Write body text in Vietnamese in the default `<topic>.md` page; provide an English sibling `<topic>.en.md` with the same structure and headings, and keep the two in sync when behavior changes. Keep paths, commands, identifiers, and English technical terms verbatim in both.
+- Refresh guide pages only when the owner orders it. Write body text in Vietnamese in the default `<topic>.md` page; provide an English sibling `<topic>.en.md` with the same structure and headings, and keep the two in sync when refreshed. Keep paths, commands, identifiers, and English technical terms verbatim in both.
 - Use Vietnamese labels with diacritics in diagrams of default pages, and translate the labels in `<topic>.en.md` siblings; preserve technical identifiers.
 - Link only between guide pages; cite specs, protocols, and code by path in code font, because MkDocs publishes only `docs/guide/` and a link outside it fails `mkdocs build --strict`.
 - Publish topic pages under `docs/guide/<topic>.md`, add their navigation to `mkdocs.yml`, and add a row for them to the table in `docs/guide/index.md`.

@@ -1,4 +1,4 @@
-// opencode adapter for the memory bank (docs/spec/memory/adapters.md "Terms" and "Parity"). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
+// opencode adapter for the memory bank (docs/spec/memory/adapters.md "Terms", bin/adapter-parity.md "Parity"). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

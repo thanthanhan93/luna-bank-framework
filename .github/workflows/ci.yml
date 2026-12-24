@@ -60,6 +60,29 @@ jobs:
       - name: Run tests
         run: node tools/test-run/test-run.mjs --no-lock
 
+      - name: Run eval tests (when eval/ changed)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/${{ github.base_ref }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
+            if git rev-parse --verify -q "HEAD~1^{commit}" >/dev/null; then
+              base="HEAD~1"
+            else
+              echo "no base commit available; running eval tests"
+              find eval -name '*.test.mjs' -print0 | xargs -0 -r node --test
+              exit 0
+            fi
+          fi
+          changed=$(git diff --name-only "$base"...HEAD -- eval/)
+          if [ -n "$changed" ]; then
+            find eval -name '*.test.mjs' -print0 | xargs -0 -r node --test
+          else
+            echo "eval/ unchanged; skipping eval tests"
+          fi
+
       - name: Bank check
         run: |
           bank=$(mktemp -d)

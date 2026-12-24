@@ -6,6 +6,22 @@ description: Writing or editing a project's goal, spec, ADR, map or measures doc
 Each document answers one question; none stands in for another.
 Correctness ("is the code right?") is judged against the spec; effectiveness ("does it work well?") against the goal and its measures.
 
+## When to edit
+
+| Doc | Edit only when |
+|---|---|
+| ADR | a large decision is made between several options |
+| Spec | promised behaviour changes; write the spec first, then the code |
+| Map | the map sends an agent to the wrong place |
+| Guide, overview | the owner orders it |
+| Eval | the owner decides to run it; a code or prompt PR never has to edit it |
+| Audit docs | the owner orders it |
+
+- A bug fix, a refactor or a rename edits no spec.
+- Guide and overview are for human readers; never point agents to them.
+- Eval checks the specs and the prompts written from them; it runs on its own and is no part of the spec.
+- Audit is treated like eval: its docs are no part of the spec and no code PR has to edit them.
+
 ## Goal
 
 - **Answers:** what is this for, for whom, and what is success.
@@ -20,29 +36,26 @@ Correctness ("is the code right?") is judged against the spec; effectiveness ("d
 
 ## Spec
 
-- **Answers:** how must the component behave, including when it fails. It can be written before the code.
+- **Answers:** how must the component behave, including when it fails.
 - **Holds, in order:**
   1. **Purpose:** one sentence pointing to the goal.
   2. **Terms:** terms only this component uses; shared terms point to the project glossary.
-  3. **Owners:** the normative files that define running behaviour (protocol, playbook, agent or skill prompts); the spec points to them and never restates them. Code is not an owner: its behaviour is proven by a test.
+  3. **Owners:** the normative files that define running behaviour (protocol, playbook, agent or skill prompts); the spec points to them and never restates them. Code is not an owner.
   4. **Interfaces:** what the whole component reads from and writes to each other part.
-  5. **Steps:** per step one **Trigger/Input** line and one table: Input | Condition (`normal` first, then each failure) | Observable result (output, exit code, file written, message) | On failure (state left behind, what resumes it, what the user sees) | Proven by.
-  6. **Invariants:** what holds at every step, each with Proven by.
+  5. **Steps:** per step one **Trigger/Input** line and one table: Input | Condition (`normal` first, then each failure) | Observable result (output, exit code, file written, message) | On failure (state left behind, what resumes it, what the user sees).
+  6. **Invariants:** what holds at every step.
   7. **Reference:** informative context only: ADRs, proposals, map.
-  8. **Open:** "code versus intent" (`path:line` where code looks wrong against the goal) and "undecided".
-- **Proven by:** `test: <file> "<test name>"` (code enforces it), `prompt: <file> § <heading>` (an agent follows text; nothing enforces it), or `none`. Find unproven behaviour by searching the column for `none` or `prompt`.
-- Change the spec in the same PR as the behaviour it specifies.
+  8. **Open:** undecided behaviour questions.
 - To test a spec, give a fresh agent the spec without the code and ask it to predict cases from past bugs; compare its answers with the code.
 - **Good when:**
 
 | Criterion | Meaning |
 |---|---|
 | Complete | Every step and input has a normal row and a failure row |
-| Proven | Every row names its Proven by; a `test:` names a test that exists and asserts that row |
 | Checkable | Each sentence is true or false |
 | Unambiguous | Two readers predict the same behaviour |
 | Tied to the goal | Each behaviour serves a success line of the goal |
-| Behaviour only | No rationale (ADR) and no internals: no code paths, line numbers or function names outside Open; constants by name, never by value; output format only where another part parses it |
+| Behaviour only | States behaviour a user or an agent can observe; no rationale (ADR) and no internals: no code path, line number, function name, constant name or test name; output format only where another part parses it |
 
 ## ADR
 

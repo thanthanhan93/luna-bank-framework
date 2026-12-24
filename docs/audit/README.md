@@ -16,7 +16,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 
 - `prompts/skills/audit/audit-knowledge/SKILL.md`: knowledge audit questions and procedure.
 - [Instruments](instruments.md): measures, sources, baseline methods and proposed audit set.
-- `docs/spec/practices/README.md`: eval, diagnosis and design review.
+- [UI lenses](ui-lenses.md): `bank ui` Live and Audit dashboard lenses, freshness chip and dashboard API.
 - `tools/dashboard-recompute/dashboard-recompute.mjs`: recomputes dashboard figures from the stored bank data (history, ledger, run log, transcripts, GitHub) with code that shares nothing with the dashboard, and prints `verified`, `wrong` or `unverifiable` per check with the dashboard and recomputed figures.
 
 ## Interfaces
@@ -91,7 +91,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 - `docs/map.md`: audit data and code map.
 - `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`: snapshot measure decisions.
 - [Instruments](instruments.md): measure definitions, proposed baseline methods.
-- [UI](../memory/ui.md): Audit lens screens, freshness chip and `Run now` rows.
+- [UI lenses](ui-lenses.md): Audit lens screens, freshness chip and `Run now` rows.
 
 ## Open
 
