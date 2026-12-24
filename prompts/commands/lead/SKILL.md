@@ -26,7 +26,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
    - `prompts/pstack/models.md` is the starting point, and a change of model follows `prompts/protocol/protocol.md` `Dispatch` (reason recorded in a `DEFAULT:` comment).
    - Subagent prompt prefix: `Read ~/.config/luna-bank/framework/prompts/agents/<role>.md and act as that role.`, naming `.worktrees/<id>`, scope/files, checks; ask each subagent for any new fact about a tool or system we do not build, with the command or source that proves it.
    - Keep role report formats verbatim; for `reviewer` (`prompts/agents/reviewer.md`), keep `VERDICT:` and `REVIEWED:` (ledger hook parses `VERDICT:`).
-   - Subagent reports such a fact: write it per protocol `Knowledge` `Write` and name the note path in the reply; no proof, log `Facts:` only.
+   - Subagent reports such a fact: write it per protocol `Knowledge` `Write` and name the note path in the reply; no proof, log it under `Open:` only.
    - Decision in the ticket's `Settled` whose wording later work must keep: have the implementer write it to its repo `docs/` owner in this PR.
 
 3. **Check and review.**

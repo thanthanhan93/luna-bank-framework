@@ -8,11 +8,11 @@ Write the session log now. Format: the log reference named in the Memory bank pr
 Arguments, when given, name what to stress; a first argument `final` means the session is done (step 3).
 
 1. **Write.** Read the `log.md` path the Memory bank protocol names, then write or update the log per it. Stress any arguments passed to this skill.
-   Done when the log has the five plain headings in order, each failure with evidence and each fact with a source.
+   Done when the log has the headings `log.md` names, in its order.
 2. **Todo** (skip when called by `/handoff`): if a backlog item is claimed, Read the `backlog.md` path the protocol names and update the item's Todo through `backlog todo` per it.
    Never create, claim, or edit backlog items when called by `/handoff`.
    Done when the Todo matches the remaining work, no item is claimed, or `/log` was called by `/handoff`.
-3. **Close** (only with `final`): run `node "${BANK_FRAMEWORK:-$HOME/workspace/luna-bank-framework}/bin/bank.mjs" log-close <logfile>` so the curator takes the log at once.
+3. **Close** (only with `final`): run `node "${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs" log-close <logfile>` so the curator takes the log at once.
    The log is final from here; leave it unedited.
    Done when `log-close` exits 0 (or `final` was not passed).
 4. **Reply.** When invoked directly by the user, reply with the log path only, one line.
