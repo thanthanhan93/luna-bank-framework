@@ -300,6 +300,21 @@ function stripSubagentSections(text) {
   }
   return out.join('\n').trim();
 }
+function keepSubagentSections(text) {
+  const out = [];
+  let keeping = false;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) keeping = SUBAGENT_DROP_SECTIONS.has(line.trimEnd());
+    if (keeping) out.push(line);
+  }
+  return out.join('\n').trim();
+}
+export function meDroppedSectionsText(bank = BANK) {
+  const p = mePath(bank);
+  if (!existsSync(p)) return '';
+  const text = keepSubagentSections(load2(p).trim());
+  return text ? `# How I work (me.md — Replies & Decisions)\n\n${text}` : '';
+}
 const meBlock = (bank, mode) => {
   const p = mePath(bank);
   if (!existsSync(p)) return '';

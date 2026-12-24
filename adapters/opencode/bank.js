@@ -400,7 +400,7 @@ function hookPermission(W) {
 function hookCompaction(W) {
   return W.ctx.session.hook('compaction', async e => {
     dump('hook.compaction', { sessionID: e.sessionID });
-    W.guards.delete(e.sessionID); W.lastTokens.delete(e.sessionID); W.sys.delete(e.sessionID);
+    W.guards.delete(e.sessionID); W.lastTokens.delete(e.sessionID); W.sys.delete(e.sessionID); W.sessions.delete(e.sessionID);
     await W.stub(e.sessionID, 'opencode compaction');
   });
 }

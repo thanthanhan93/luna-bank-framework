@@ -14,9 +14,9 @@ import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
 import { CLIS } from '../../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
-import { orcaTerminalHandle, isOrcaLaunch, isValidHandle, readSessionHandle, resolveSessionRole, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
+import { orcaTerminalHandle, isOrcaLaunch, isValidHandle, readSessionHandle, resolveSessionRole, writeRoleEntry, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
-import { groupContextBlocks, groupListText, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText } from '../../entity/group-memory.mjs';
+import { groupContextBlocks, groupListText, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText, meDroppedSectionsText } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
 
 export const PROTOCOL = new URL('../../../prompts/protocol/protocol.md', import.meta.url);
@@ -302,8 +302,20 @@ async function roleMain(args) {
   return 0;
 }
 
+async function leadMain() {
+  if (!existsSync(BANK)) return 0;
+  const handle = orcaTerminalHandle();
+  const prev = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'context lead', logMiss: false }), handle, process.cwd());
+  if (handle && isValidHandle(handle)) writeRoleEntry(handle, 'lead', { bank: BANK });
+  if (!isGroupMemoryOn() || prev.mode !== 'worker') return 0;
+  const parts = [groupProtocol().trim(), meDroppedSectionsText(BANK), inboxText(process.cwd(), BANK)].filter(Boolean);
+  if (parts.length) process.stdout.write(parts.join('\n\n') + '\n');
+  return 0;
+}
+
 /** @param {string[]} args */
 export async function contextMain([sub, ...rest]) {
+  if (sub === 'lead') return leadMain();
   if (sub === 'agent') {
     const role = rest[0];
     if (!['extractor', 'drafter'].includes(role)) {
@@ -322,7 +334,7 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'subagent') return subagentMain(rest);
   if (sub === 'group') return groupNotebookMain(rest);
   if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | index | skills | glossary [--inbox] [--group] | protocol [--part 1|2] [--group] | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | index | skills | glossary [--inbox] [--group] | protocol [--part 1|2] [--group] | lead | agent <role> | group <name> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   const partArg = sub === 'protocol' && rest.includes('--part') ? rest[rest.indexOf('--part') + 1] : '';

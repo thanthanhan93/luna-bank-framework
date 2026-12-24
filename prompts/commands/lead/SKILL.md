@@ -13,6 +13,7 @@ Orca's "no subagents" note is overridden: hiring in-session subagents is this ta
 
 1. **Set up.**
    - First, before any other step: read the `poteto-mode` skill's `SKILL.md` in full (via the skill tool, or the file-read tool where the CLI has none), then record the chosen playbook with `bank backlog comment <id> "Playbook: <name>"`; also Read `prompts/pstack/bank.md`.
+   - Run `bank context lead` to register this session as lead and load any missing group-memory sections.
    - Preset: default `cheap`; Read `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
    - Run `bank backlog show <id>`; Read `Plan:` if present.
    - Newest `HANDOFF: <log>` comment on ticket: Read that log's `Handoff:` first; verify leftover commits/edits via git; never redo finished work.

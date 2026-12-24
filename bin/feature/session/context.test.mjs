@@ -541,7 +541,7 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
-    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \[--inbox\] \[--group\] \| protocol \[--part 1\|2\] \[--group\] \| agent <role>/);
+    assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| index \| skills \| glossary \[--inbox\] \[--group\] \| protocol \[--part 1\|2\] \[--group\] \| lead \| agent <role>/);
   }
 });
 
@@ -1603,4 +1603,40 @@ test('Orca worker-start gets compact set by default with or without a role while
   assert.match(spawnBank(['context', 'glossary'], { env: ownerEnv, cwd: repo }).stdout, /ME_REPLY_MARK/);
   assert.match(spawnBank(['context', 'protocol', '--part', '1'], { env: ownerEnv, cwd: repo }).stdout, /# Group memory protocol/);
   assert.match(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: ownerEnv, cwd: repo }).stdout, /INBOX_MARK/);
+});
+
+test('bank context lead loads only missing sections for compact sessions, emits nothing for main, and persists lead role for compaction', () => {
+  const base = tmp('ctx-lead-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('lead-ctx');
+  mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
+  writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  put(bank, 'me.md', '## Replies\n- ME_REPLY_LEAD\n\n## Decisions\n- ME_DECISION_LEAD\n\n## Before acting\n- ME_WORK_LEAD\n');
+  put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
+  put(bank, 'groups/cds/guide.md', '## Guide\n- GUIDE_LEAD\n');
+  writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_LEAD' }) + '\n');
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_lead_start', '--role', 'lead'], { env, cwd: repo }).status, 0);
+  const startedAsLeadEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_lead_start', ORCA_AGENT_LAUNCH: 'launch-lead' };
+  const leadAlreadyMain = spawnBank(['context', 'lead'], { env: startedAsLeadEnv, cwd: repo });
+  assert.equal(leadAlreadyMain.status, 0, leadAlreadyMain.stderr);
+  assert.equal(leadAlreadyMain.stdout, '');
+
+  const promotedEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_promoted_lead', ORCA_AGENT_LAUNCH: 'launch-worker-first' };
+  assert.equal(JSON.parse(spawnBank(['context', 'role'], { env: promotedEnv, cwd: repo }).stdout).mode, 'worker');
+  const leadPromo = spawnBank(['context', 'lead'], { env: promotedEnv, cwd: repo });
+  assert.equal(leadPromo.status, 0, leadPromo.stderr);
+  assert.match(leadPromo.stdout, /# Group memory protocol/);
+  assert.match(leadPromo.stdout, /## Replies\n- ME_REPLY_LEAD/);
+  assert.match(leadPromo.stdout, /## Decisions\n- ME_DECISION_LEAD/);
+  assert.match(leadPromo.stdout, /## Said today\n- INBOX_LEAD/);
+  assert.doesNotMatch(leadPromo.stdout, /ME_WORK_LEAD|GUIDE_LEAD/);
+
+  const afterCompactionRole = JSON.parse(spawnBank(['context', 'role'], { env: promotedEnv, cwd: repo }).stdout);
+  assert.equal(afterCompactionRole.mode, 'main');
+  assert.equal(afterCompactionRole.role, 'lead');
+  assert.match(spawnBank(['context', 'glossary'], { env: promotedEnv, cwd: repo }).stdout, /ME_REPLY_LEAD/);
+  assert.match(spawnBank(['context', 'protocol', '--part', '1'], { env: promotedEnv, cwd: repo }).stdout, /# Group memory protocol/);
+  assert.match(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: promotedEnv, cwd: repo }).stdout, /INBOX_LEAD/);
+  assert.equal(spawnBank(['context', 'lead'], { env: promotedEnv, cwd: repo }).stdout, '');
 });
