@@ -251,10 +251,10 @@ function agyTranscriptFile(agyPath, id) {
     try { statSync(file); return file; }
     catch (e) { if (!missing(e)) throw e; }
   }
-  throw fail(logs, new Error('transcript not found'));
+  return '';
 }
 
-function readAgyRows(agyPath, inGroup, sinceMs) {
+function readAgyRows(agyPath, inGroup, sinceMs, retrySids = new Set(), onIssue = () => {}) {
   if (!agyPath) return [];
   const dbPath = join(agyPath, 'conversation_summaries.db');
   try { statSync(dbPath); }
@@ -273,13 +273,18 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
     for (const c of convs) {
       const cwd = parseAgyCwd(c.workspace_uris);
       if (!cwd || !inGroup(cwd)) continue;
+      const retried = retrySids.has(c.conversation_id);
       const times = timeCols.map(col => agyTimeMs(c[col])).filter(Number.isFinite);
-      if (times.length && Math.max(...times) < sinceMs) continue;
+      if (!retried && times.length && Math.max(...times) < sinceMs) continue;
       const file = agyTranscriptFile(agyPath, c.conversation_id);
+      if (!file) {
+        onIssue({ cli: 'agy', sid: c.conversation_id, cwd, reason: 'transcript not found' });
+        continue;
+      }
       let st;
       try { st = statSync(file); }
       catch (e) { throw new Error(`transcript ${file}: ${/** @type {Error} */ (e).message}`); }
-      if (st.mtimeMs < sinceMs) continue;
+      if (!retried && st.mtimeMs < sinceMs) continue;
       let before = '';
       for (const rec of readJsonl(file)) {
         const text = textOf(rec.content);
@@ -301,16 +306,23 @@ function readAgyRows(agyPath, inGroup, sinceMs) {
   return out;
 }
 
-/** @param {{ inGroup: (cwd: string) => boolean, sinceMs?: number, untilMs?: number, claudeRoots?: string[], opencodeDb?: string, agyDirPath?: string, home?: string }} opts */
-export function readOwnerMessages({ inGroup, sinceMs = 0, untilMs = Date.now() + 1, claudeRoots, opencodeDb, agyDirPath, home = HOME } = /** @type {any} */ ({})) {
+/** @param {{ inGroup: (cwd: string) => boolean, sinceMs?: number, untilMs?: number, claudeRoots?: string[], opencodeDb?: string, agyDirPath?: string, home?: string, retry?: Array<{ cli: string, sid: string, cwd?: string }>, onIssue?: (issue: { cli: string, sid: string, cwd: string, reason: string }) => void }} opts */
+export function readOwnerMessages({ inGroup, sinceMs = 0, untilMs = Date.now() + 1, claudeRoots, opencodeDb, agyDirPath, home = HOME, retry = [], onIssue = () => {} } = /** @type {any} */ ({})) {
   const roots = claudeRoots ?? [claudeProjectsDir(), ...orcaProjectsDirs(home)];
   const db = opencodeDb ?? opencodeDbPath();
   const agy = agyDirPath ?? agyDir();
+  const retryKeys = new Set();
+  const retryAgy = new Set();
+  for (const r of Array.isArray(retry) ? retry : []) {
+    if (!r || typeof r.cli !== 'string' || typeof r.sid !== 'string') continue;
+    retryKeys.add(`${r.cli}\0${r.sid}`);
+    if (r.cli === 'agy') retryAgy.add(r.sid);
+  }
   const rows = [
     ...readClaudeRows(roots, inGroup, sinceMs),
     ...readOpencodeRows(db, inGroup, sinceMs),
-    ...readAgyRows(agy, inGroup, sinceMs),
+    ...readAgyRows(agy, inGroup, sinceMs, retryAgy, onIssue),
   ];
-  const inWindow = rows.filter(r => Number.isFinite(r.ms) && r.ms >= sinceMs && r.ms <= untilMs);
+  const inWindow = rows.filter(r => Number.isFinite(r.ms) && r.ms <= untilMs && (r.ms >= sinceMs || retryKeys.has(`${r.cli}\0${r.sid}`)));
   return filterOwnerMessages(inWindow);
 }
