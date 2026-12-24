@@ -241,6 +241,13 @@ function subagentMain(args) {
     let text;
     if (isGroupMemoryOn()) {
       const blocks = groupContextBlocks({ cwd: process.cwd(), mode: worker ? 'worker' : 'subagent', bank: BANK });
+      if (worker) {
+        const proto = groupProtocol().trim();
+        if (proto) {
+          const gi = blocks.findIndex(b => b.startsWith('# Group '));
+          blocks.splice(gi >= 0 ? gi : blocks.length, 0, proto);
+        }
+      }
       text = blocks.join('\n\n');
       if (!text) return 0;
       if (claude) {

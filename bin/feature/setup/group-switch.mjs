@@ -235,6 +235,14 @@ function rollbackHook(h) {
   }
 }
 
+const HIDDEN_SKILL_NAMES = ['curate', 'clean-rules', 'audit-knowledge'];
+const hiddenLinks = home => HIDDEN_SKILL_NAMES.flatMap(name => [
+  join(home, '.claude', 'skills', name),
+  join(home, '.gemini', 'config', 'skills', name),
+  join(home, '.config', 'opencode', 'skills', name),
+  join(home, '.config', 'opencode', 'commands', `${name}.md`),
+]);
+
 function planOn(home, root, bank) {
   const plan = [];
   for (const t of managedTargets(home, root)) {
@@ -247,13 +255,23 @@ function planOn(home, root, bank) {
   if (rl && rl.isSymbolicLink()) {
     plan.push({ path: rulesLink, kind: 'symlink', target: readlinkSync(rulesLink), newTarget: null });
   }
+  const planned = new Set();
+  /** @param {string} link */
+  const planRemoved = link => {
+    if (planned.has(link)) return;
+    const st = lst(link);
+    if (!st || !st.isSymbolicLink()) return;
+    planned.add(link);
+    plan.push({ path: link, kind: 'symlink', target: readlinkSync(link), newTarget: null });
+  };
   for (const link of skillLinks(home, bank)) {
     const st = lst(link);
     if (!st || !st.isSymbolicLink()) continue;
     const raw = readlinkSync(link);
     if (!underSkills(resolve(dirname(link), raw), bank)) continue;
-    plan.push({ path: link, kind: 'symlink', target: raw, newTarget: null });
+    planRemoved(link);
   }
+  for (const link of hiddenLinks(home)) planRemoved(link);
   return plan;
 }
 

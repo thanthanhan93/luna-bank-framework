@@ -545,6 +545,77 @@ test('on removes bank skill links in group repo worktrees and off restores them'
   assert.deepEqual(snapshot(base), before);
 });
 
+test('on hides curate, clean-rules and audit-knowledge links on claude, opencode and agy; off restores them', async t => {
+  const base = tmp('group-hidden-');
+  const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
+  for (const d of [
+    join(old, 'framework'), join(old, 'foreign'),
+    join(home, '.config', 'luna-bank'), join(home, '.config', 'opencode', 'plugins'),
+    join(home, '.config', 'opencode', 'skills'), join(home, '.config', 'opencode', 'commands'),
+    join(home, '.local', 'bin'), join(home, '.claude', 'skills'), join(home, '.gemini', 'config', 'skills'),
+    join(repo, '.claude', 'skills'), join(bank, 'skills', 'global', 'x'), join(bank, 'groups', 'cds'),
+    join(bank, 'guards', 'global', 'skill-nudge'),
+  ]) mkdirSync(d, { recursive: true });
+  for (const f of ['memory-bank.js', 'bank', 'CLAUDE.md', 'GEMINI.md']) writeFileSync(join(old, f), `old ${f}\n`);
+  writeFileSync(join(bank, 'groups', 'cds', 'group.json'), JSON.stringify({ repos: [repo], bots: [] }));
+  writeFileSync(join(bank, 'guards', 'global', 'skill-nudge', 'check.mjs'), '// old live skill-nudge guard\n');
+  symlinkSync(join(old, 'framework'), join(home, '.config', 'luna-bank', 'framework'));
+  symlinkSync(join(old, 'memory-bank.js'), join(home, '.config', 'opencode', 'plugins', 'memory-bank.js'));
+  symlinkSync(join(old, 'bank'), join(home, '.local', 'bin', 'bank'));
+  symlinkSync(join(old, 'CLAUDE.md'), join(home, '.claude', 'CLAUDE.md'));
+  symlinkSync(join(old, 'GEMINI.md'), join(home, '.gemini', 'GEMINI.md'));
+  symlinkSync(join(bank, 'skills', 'global', 'x'), join(home, '.claude', 'skills', 'learned'));
+  const hiddenPaths = [];
+  for (const name of ['curate', 'clean-rules', 'audit-knowledge']) {
+    for (const p of [
+      join(home, '.claude', 'skills', name),
+      join(home, '.gemini', 'config', 'skills', name),
+      join(home, '.config', 'opencode', 'skills', name),
+      join(home, '.config', 'opencode', 'commands', `${name}.md`),
+    ]) {
+      symlinkSync(join(old, 'framework'), p);
+      hiddenPaths.push(p);
+    }
+  }
+  const visible = [
+    join(home, '.claude', 'skills', 'session-analysis'),
+    join(home, '.gemini', 'config', 'skills', 'session-analysis'),
+    join(home, '.config', 'opencode', 'skills', 'session-analysis'),
+    join(home, '.config', 'opencode', 'commands', 'session-analysis.md'),
+  ];
+  for (const p of visible) symlinkSync(join(old, 'framework'), p);
+  const keep = join(home, '.claude', 'skills', 'keep');
+  symlinkSync(join(old, 'foreign'), keep);
+  const env = childEnv(home, bank);
+  const exec = async args => await spawnProc('node', [SCRIPT, ...args], { env, cwd: repo, t }).done;
+  const before = snapshot(base);
+  const on = await exec(['group', 'on']);
+  assert.equal(on.code, 0, on.err);
+  for (const p of hiddenPaths) assert.throws(() => lstatSync(p), p);
+  for (const p of visible) assert.equal(readlinkSync(p), join(old, 'framework'), p);
+  assert.equal(readlinkSync(keep), join(old, 'foreign'));
+  const off = await exec(['group', 'off']);
+  assert.equal(off.code, 0, off.err);
+  assert.deepEqual(snapshot(base), before);
+});
+
+test('on succeeds when hidden links are missing', async t => {
+  const { base, home, repo, env } = switchFixture('group-hidden-missing-');
+  for (const p of [
+    join(home, '.claude', 'skills', 'curate'),
+    join(home, '.claude', 'skills', 'clean-rules'),
+    join(home, '.claude', 'skills', 'audit-knowledge'),
+    join(home, '.config', 'opencode', 'skills', 'curate'),
+    join(home, '.config', 'opencode', 'commands', 'curate.md'),
+  ]) assert.equal(existsSync(p), false, p);
+  const before = snapshot(base);
+  const on = await spawnProc('node', [SCRIPT, 'group', 'on'], { env, cwd: repo, t }).done;
+  assert.equal(on.code, 0, on.err);
+  const off = await spawnProc('node', [SCRIPT, 'group', 'off'], { env, cwd: repo, t }).done;
+  assert.equal(off.code, 0, off.err);
+  assert.deepEqual(snapshot(base), before);
+});
+
 function switchFixture(prefix) {
   const base = tmp(prefix);
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = join(base, 'repo'), old = join(base, 'old');
