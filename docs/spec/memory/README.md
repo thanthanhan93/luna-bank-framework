@@ -25,8 +25,7 @@ Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, It
 | Only the user starts /curate; the agent never offers it | `prompts/protocol/protocol.md` § Log |
 | A session never runs git in the bank | `prompts/protocol/protocol.md` § Bank |
 | Turning an over-budget rule into a mechanical check | `prompts/skills/audit/clean-rules/SKILL.md` |
-| Which CLI event runs which command; subagent inject | [adapters](adapters.md) |
-| Which role receives which context part per CLI (observed, target) | [role context](role-context.md) |
+| Which CLI event runs which command; subagent inject; role x CLI x context-part matrix | [adapters](adapters.md) |
 | Guards, dispatcher, `git-guard` | [guards](guards.md) |
 | `bank ui` server, views, Kanban board, file management, trash, freshness chip, dashboard API | [UI](ui.md) |
 | Curate (reads logs and stubs, writes layers, archives logs) | [curator](curator.md) |
