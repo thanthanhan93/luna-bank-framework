@@ -14,7 +14,7 @@ import { indexItems, INDEX_HEADER } from '../../entity/note.mjs';
 import { CLIS } from '../../entity/guard.mjs';
 import { curateDir, BG_SKIP_FILE } from '../../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../../entity/run-state.mjs';
-import { orcaTerminalHandle, isOrcaLaunch, isValidHandle, readSessionHandle, resolveSessionRole, writeRoleEntry, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
+import { orcaTerminalHandle, isOrcaDispatched, isValidHandle, readSessionHandle, resolveSessionRole, writeRoleEntry, markWorkerSession, botRoleFromCwd } from '../../entity/role-map.mjs';
 import { botContext } from '../../entity/bot.mjs';
 import { groupContextBlocks, groupListText, guideText, groupNotebook, groupDir, isGroupMemoryOn, inboxText, meDroppedSectionsText } from '../../entity/group-memory.mjs';
 import { readJson } from '../../infra/util.mjs';
@@ -278,13 +278,15 @@ function groupNotebookMain(rest) {
   return 0;
 }
 
-function defaultWorkerWhenOrcaGroup(roleInfo, handle, cwd) {
+function defaultWorkerWhenOrcaGroup(roleInfo, handle, cwd, sessionId = '') {
   if (!isGroupMemoryOn()) return roleInfo;
   if (roleInfo.hit && roleInfo.mode === 'main') return roleInfo;
   if (roleInfo.mode === 'worker') return roleInfo;
-  if (!isOrcaLaunch() || !isValidHandle(handle)) return roleInfo;
   if (botRoleFromCwd(cwd)) return roleInfo;
-  return { ...roleInfo, mode: 'worker' };
+  const h = isValidHandle(handle) ? handle : '';
+  const s = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!h && !s) return roleInfo;
+  return isOrcaDispatched({ handle: h, sessionId: s }) ? { ...roleInfo, mode: 'worker' } : roleInfo;
 }
 
 /** @param {string[]} args */
@@ -295,7 +297,8 @@ async function roleMain(args) {
     return 0;
   }
   const handle = (sid ? readSessionHandle(sid, BANK) : '') || orcaTerminalHandle();
-  const r = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' }), handle, process.cwd());
+  const sessionId = String(process.env.ORCA_AGENT_SESSION_ID || '').trim();
+  const r = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'opencode' }), handle, process.cwd(), sessionId);
   if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
   const botCtx = !handle && r.hit && r.role && r.mode !== 'worker' && botRoleFromCwd(process.cwd()) === r.role ? botContext(r.role) : null;
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode, ...(botCtx ? { context: botCtx } : {}) }) + '\n');
@@ -305,7 +308,8 @@ async function roleMain(args) {
 async function leadMain() {
   if (!existsSync(BANK)) return 0;
   const handle = orcaTerminalHandle();
-  const prev = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'context lead', logMiss: false }), handle, process.cwd());
+  const sessionId = String(process.env.ORCA_AGENT_SESSION_ID || '').trim();
+  const prev = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: 'context lead', logMiss: false }), handle, process.cwd(), sessionId);
   if (handle && isValidHandle(handle)) writeRoleEntry(handle, 'lead', { bank: BANK });
   if (!isGroupMemoryOn() || prev.mode !== 'worker') return 0;
   const parts = [groupProtocol().trim(), meDroppedSectionsText(BANK), inboxText(process.cwd(), BANK)].filter(Boolean);
@@ -347,7 +351,8 @@ export async function contextMain([sub, ...rest]) {
   const groupOn = isGroupMemoryOn();
   if (rest.includes('--group') && (sub === 'glossary' || sub === 'protocol') && !groupOn) return 0;
   const handle = orcaTerminalHandle();
-  const roleInfo = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` }), handle, process.cwd());
+  const sessionId = String(process.env.ORCA_AGENT_SESSION_ID || '').trim();
+  const roleInfo = defaultWorkerWhenOrcaGroup(await resolveSessionRole({ handle, cwd: process.cwd(), bank: BANK, source: `context ${sub}` }), handle, process.cwd(), sessionId);
   if (roleInfo.mode === 'worker') {
     const allowed = /** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || (groupOn && sub === 'protocol');
     if (!allowed || ((sub === 'rules' || sub === 'skills') && isOff(BANK, sub, 'subagent'))) return 0;

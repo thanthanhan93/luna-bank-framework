@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
+import { orcaJson } from '../infra/orca.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 import { BOTS, BOT_CONFIG_FILE } from './bot.mjs';
@@ -31,6 +32,20 @@ export const HANDLE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 export const isValidHandle = h => typeof h === 'string' && HANDLE_RE.test(h);
 export const orcaTerminalHandle = (env = process.env) => String(env.ORCA_TERMINAL_HANDLE || '').trim();
 export const isOrcaLaunch = (env = process.env) => Boolean(String(env.ORCA_AGENT_LAUNCH || '').trim());
+
+/** @param {{ handle?: string, sessionId?: string }} [opts] */
+export function isOrcaDispatched({ handle = '', sessionId = '' } = {}) {
+  const h = typeof handle === 'string' ? handle.trim() : '';
+  const s = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!h && !s) return false;
+  const result = orcaJson(['orchestration', 'worker-list', '--limit', '100', '--full']);
+  if (!Array.isArray(result?.workers)) return false;
+  const structuredId = s ? `structured:${s}` : '';
+  return result.workers.some(w =>
+    w?.dispatchStatus === 'dispatched'
+    && ((h && (w.agentTerminalHandle === h || w.resource?.terminalHandle === h))
+      || (structuredId && w.resource?.endpointIncarnation === structuredId)));
+}
 
 export const roleMapDir = (bank = BANK) => join(cacheRoot(bank), 'role-map');
 /** @param {string} handle @param {string} [bank] */

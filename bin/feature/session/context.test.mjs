@@ -1555,16 +1555,33 @@ test('context and context role: bot home cwd trims Reviewer to rules+skills, pro
 test('Orca worker-start gets compact set by default with or without a role while bots and owners keep the full set', () => {
   const base = tmp('ctx-orca-default-worker-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('orca-dw');
+  const binDir = join(base, 'bin');
   const botCwd = join(home, '.orca', 'bots', 'Orcafy');
   mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
   writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
   mkdirSync(botCwd, { recursive: true });
   writeFileSync(join(botCwd, 'bank-bot.json'), JSON.stringify({ name: 'Orcafy', repos: [repo], preset: 'cheap' }));
+  mkdirSync(binDir, { recursive: true });
+  const fakeOrca = join(binDir, 'orca');
+  writeFileSync(fakeOrca, `#!/bin/sh
+cat <<'EOF'
+${JSON.stringify({
+    ok: true,
+    result: {
+      workers: [
+        { agentTerminalHandle: 'term_no_role', dispatchStatus: 'dispatched' },
+        { agentTerminalHandle: 'structworker_abc', dispatchStatus: 'dispatched', resource: { endpointIncarnation: 'structured:abc-123' } },
+      ],
+    },
+  })}
+EOF
+`);
+  chmodSync(fakeOrca, 0o755);
   put(bank, 'me.md', '## Replies\n- ME_REPLY_MARK\n\n## Decisions\n- ME_DECISION_MARK\n\n## Before acting\n- ME_WORK_MARK\n');
   put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [botCwd] }));
   put(bank, 'groups/cds/guide.md', '## Guide\n- GUIDE_MARK\n');
   writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_MARK' }) + '\n');
-  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank, PATH: `${binDir}:${process.env.PATH}` };
 
   const unnamedWorkerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_no_role', ORCA_AGENT_LAUNCH: 'launch-no-role' };
   const roleRes = spawnBank(['context', 'role'], { env: unnamedWorkerEnv, cwd: repo });
@@ -1583,6 +1600,20 @@ test('Orca worker-start gets compact set by default with or without a role while
   assert.equal(uGloss, '');
   assert.equal(uInbox, '');
 
+  const structuredEnv = { ...env, ORCA_STRUCTURED_SESSION: '1', ORCA_AGENT_SESSION_ID: 'abc-123' };
+  delete structuredEnv.ORCA_TERMINAL_HANDLE;
+  delete structuredEnv.ORCA_AGENT_LAUNCH;
+  assert.equal(JSON.parse(spawnBank(['context', 'role'], { env: structuredEnv, cwd: repo }).stdout).mode, 'worker');
+  const sRules = spawnBank(['context', 'rules'], { env: structuredEnv, cwd: repo }).stdout;
+  const sProto = spawnBank(['context', 'protocol'], { env: structuredEnv, cwd: repo }).stdout;
+  assert.match(sRules, /ME_WORK_MARK/);
+  assert.doesNotMatch(sRules, /ME_REPLY_MARK|ME_DECISION_MARK/);
+  assert.match(sProto, /GUIDE_MARK/);
+  assert.doesNotMatch(sProto, /# Group memory protocol/);
+  assert.equal(spawnBank(['context', 'protocol', '--part', '1'], { env: structuredEnv, cwd: repo }).stdout, '');
+  assert.equal(spawnBank(['context', 'glossary'], { env: structuredEnv, cwd: repo }).stdout, '');
+  assert.equal(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: structuredEnv, cwd: repo }).stdout, '');
+
   assert.equal(spawnBank(['role-register', '--terminal', 'term_with_role', '--role', 'implementer'], { env, cwd: repo }).status, 0);
   const namedWorkerEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_with_role', ORCA_AGENT_LAUNCH: 'launch-role' };
   assert.match(spawnBank(['context', 'rules'], { env: namedWorkerEnv, cwd: repo }).stdout, /ME_WORK_MARK/);
@@ -1596,6 +1627,13 @@ test('Orca worker-start gets compact set by default with or without a role while
   assert.match(spawnBank(['context', 'protocol', '--part', '1'], { env: botEnv, cwd: botCwd }).stdout, /# Group memory protocol/);
   assert.match(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: botEnv, cwd: botCwd }).stdout, /INBOX_MARK/);
 
+  const ownerOrcaEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_owner', ORCA_AGENT_LAUNCH: 'launch-owner' };
+  assert.equal(JSON.parse(spawnBank(['context', 'role'], { env: ownerOrcaEnv, cwd: repo }).stdout).mode, 'main');
+  assert.match(spawnBank(['context', 'glossary'], { env: ownerOrcaEnv, cwd: repo }).stdout, /ME_REPLY_MARK|ME_DECISION_MARK/);
+  assert.match(spawnBank(['context', 'glossary'], { env: ownerOrcaEnv, cwd: repo }).stdout, /ME_DECISION_MARK/);
+  assert.match(spawnBank(['context', 'protocol', '--part', '1'], { env: ownerOrcaEnv, cwd: repo }).stdout, /# Group memory protocol/);
+  assert.match(spawnBank(['context', 'glossary', '--inbox', '--group'], { env: ownerOrcaEnv, cwd: repo }).stdout, /INBOX_MARK/);
+
   const ownerEnv = { ...env };
   delete ownerEnv.ORCA_TERMINAL_HANDLE;
   delete ownerEnv.ORCA_AGENT_LAUNCH;
@@ -1608,13 +1646,29 @@ test('Orca worker-start gets compact set by default with or without a role while
 test('bank context lead loads only missing sections for compact sessions, emits nothing for main, and persists lead role for compaction', () => {
   const base = tmp('ctx-lead-');
   const home = join(base, 'home'), bank = join(base, 'bank'), repo = mkrepo('lead-ctx');
+  const binDir = join(base, 'bin');
   mkdirSync(join(home, '.config', 'luna-bank', 'group-memory'), { recursive: true });
   writeFileSync(join(home, '.config', 'luna-bank', 'group-memory', 'state.json'), JSON.stringify({ on: true, worktree: '/tmp/worktree', startedAt: '2026-12-23T00:00:00.000Z', backups: [], createdDirs: [] }));
+  mkdirSync(binDir, { recursive: true });
+  const fakeOrca = join(binDir, 'orca');
+  writeFileSync(fakeOrca, `#!/bin/sh
+cat <<'EOF'
+${JSON.stringify({
+    ok: true,
+    result: {
+      workers: [
+        { agentTerminalHandle: 'term_promoted_lead', dispatchStatus: 'dispatched' },
+      ],
+    },
+  })}
+EOF
+`);
+  chmodSync(fakeOrca, 0o755);
   put(bank, 'me.md', '## Replies\n- ME_REPLY_LEAD\n\n## Decisions\n- ME_DECISION_LEAD\n\n## Before acting\n- ME_WORK_LEAD\n');
   put(bank, 'groups/cds/group.json', JSON.stringify({ repos: [repo], bots: [] }));
   put(bank, 'groups/cds/guide.md', '## Guide\n- GUIDE_LEAD\n');
   writeFileSync(join(bank, 'groups/cds/inbox.jsonl'), JSON.stringify({ at: '2026-12-23T00:00:00.000Z', text: 'INBOX_LEAD' }) + '\n');
-  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank, PATH: `${binDir}:${process.env.PATH}` };
 
   assert.equal(spawnBank(['role-register', '--terminal', 'term_lead_start', '--role', 'lead'], { env, cwd: repo }).status, 0);
   const startedAsLeadEnv = { ...env, ORCA_TERMINAL_HANDLE: 'term_lead_start', ORCA_AGENT_LAUNCH: 'launch-lead' };
