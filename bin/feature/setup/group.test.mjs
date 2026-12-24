@@ -433,6 +433,9 @@ test('short secrets and 12-digit ids are redacted while dates and ordinary numbe
 test('redacts secrets written in a sentence, including Vietnamese, and keeps ordinary sentences readable', () => {
   const planted = [
     ['mật khẩu là hunter2', 'hunter2'],
+    ['mật khẩu của tôi là hunter2', 'hunter2'],
+    ['mật khẩu của mình là abc123', 'abc123'],
+    ['mật khẩu của chúng tôi là abc123', 'abc123'],
     ['pass abc.def.1', 'abc.def.1'],
     ['PASSWORD=a.b.c', 'a.b.c'],
     ['password=short123', 'short123'],

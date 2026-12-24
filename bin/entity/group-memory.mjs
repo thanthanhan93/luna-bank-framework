@@ -76,6 +76,7 @@ export function resolveGroup(cwd, bank = BANK) {
 
 const SECRET_WORD_RE = new RegExp(
   '(?<![\\p{L}\\p{N}_])(?:api[_-]?key|secret|password|passwd|passcode|token|mật khẩu|mat khau|mật mã|mã khoá|mã khóa)(?![\\p{L}\\p{N}_])'
+  + '(?:\\s+của\\s+\\p{L}+(?:\\s+\\p{L}+)?)?'
   + '(?:\\s*[:=]\\s*|\\s+(?:là|is)\\s*[:=]?\\s+)'
   + '["\']?(?![$<{]|process\\.env)(?![^\\s"\'<>]*[()])[^\\s"\'<>]{4,}',
   'giu',
